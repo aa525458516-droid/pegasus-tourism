@@ -99,11 +99,21 @@ export function sendDesktopNotification(title: string, options?: NotificationOpt
 
 export interface ServerWhatsAppResponse {
   sent: boolean;
-  status: 'SENT' | 'NEEDS_CREDENTIALS' | 'DELIVERY_FAILED' | 'INVALID_PAYLOAD' | 'NETWORK_ERROR';
+  status:
+    | 'SENT'
+    | 'NEEDS_CREDENTIALS'
+    | 'DELIVERY_FAILED'
+    | 'INVALID_PAYLOAD'
+    | 'ALREADY_PROCESSED'
+    | 'BOOKING_NOT_VERIFIED'
+    | 'RATE_LIMITED'
+    | 'METHOD_NOT_ALLOWED'
+    | 'NETWORK_ERROR';
   missing?: string[];
   recipient?: string;
   messageId?: string | null;
   error?: string;
+  message?: string;
 }
 
 /**
