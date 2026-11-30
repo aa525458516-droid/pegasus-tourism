@@ -2,14 +2,14 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import {
   consumeRateLimit,
-  loadFirebasePublicConfig,
   processWhatsAppBookingNotification,
   type RateLimitBucket,
 } from '../../server/whatsappBookingCore.ts';
+import { loadFirebasePublicConfigFromFile } from '../../server/firebaseConfigFile.ts';
 
 const MAX_BODY_BYTES = 32 * 1024;
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
-const firebasePublicConfig = loadFirebasePublicConfig(path.resolve(currentDir, '..', '..'));
+const firebasePublicConfig = loadFirebasePublicConfigFromFile(path.resolve(currentDir, '..', '..'));
 const apiRateBuckets = new Map<string, RateLimitBucket>();
 
 function jsonResponse(

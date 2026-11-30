@@ -1,11 +1,15 @@
-import crypto from 'crypto';
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
-
 export interface FirebasePublicConfig {
   projectId?: string;
   firestoreDatabaseId?: string;
+}
+
+export interface WhatsAppServerEnv {
+  WHATSAPP_ACCESS_TOKEN?: string;
+  WHATSAPP_PHONE_NUMBER_ID?: string;
+  WHATSAPP_RECIPIENT_NUMBER?: string;
+  WHATSAPP_API_VERSION?: string;
+  FIREBASE_PROJECT_ID?: string;
+  FIREBASE_DATABASE_ID?: string;
 }
 
 export interface WhatsAppBookingPayload {
@@ -62,36 +66,33 @@ const REFERENCE_DEDUP_WINDOW_MS = 15 * 60 * 1000;
 const BOOKING_REF_REGEX = /^PEG-(?:TRIP-)?\d{4}-[A-Z0-9]{4,16}$/;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+const textEncoder = new TextEncoder();
 const dispatchedReferences = new Map<string, number>();
 const whatsappRateLimitBuckets = new Map<string, RateLimitBucket>();
 
-export function loadFirebasePublicConfig(baseDir?: string): FirebasePublicConfig {
-  const moduleDir = path.dirname(fileURLToPath(import.meta.url));
-  const candidates = [
-    baseDir ? path.resolve(baseDir, 'firebase-applet-config.json') : null,
-    path.resolve(moduleDir, 'firebase-applet-config.json'),
-    path.resolve(moduleDir, '..', 'firebase-applet-config.json'),
-    path.resolve(moduleDir, '..', '..', 'firebase-applet-config.json'),
-    path.resolve(process.cwd(), 'firebase-applet-config.json'),
-  ].filter((p): p is string => Boolean(p));
-
-  let fileConfig: FirebasePublicConfig = {};
-  for (const configPath of candidates) {
-    try {
-      if (fs.existsSync(configPath)) {
-        const raw = fs.readFileSync(configPath, 'utf8');
-        fileConfig = JSON.parse(raw) as FirebasePublicConfig;
-        break;
-      }
-    } catch {
-      // Continue trying remaining candidate paths
-    }
+function resolveEnv(explicitEnv?: WhatsAppServerEnv): WhatsAppServerEnv {
+  if (explicitEnv) return explicitEnv;
+  if (typeof process !== 'undefined' && process.env) {
+    return process.env as WhatsAppServerEnv;
   }
+  return {};
+}
 
-  return {
-    projectId: process.env.FIREBASE_PROJECT_ID?.trim() || fileConfig.projectId,
-    firestoreDatabaseId: process.env.FIREBASE_DATABASE_ID?.trim() || fileConfig.firestoreDatabaseId,
-  };
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, {
+      ...init,
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export function consumeRateLimit(
@@ -226,17 +227,25 @@ export function validateWhatsAppPayload(
   };
 }
 
-function sha256Hex(input: string): string {
-  return crypto.createHash('sha256').update(input, 'utf8').digest('hex');
+async function sha256Hex(input: string): Promise<string> {
+  const bytes = textEncoder.encode(input);
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
 }
 
 function timingSafeHexEquals(a: string, b: string): boolean {
   if (!/^[a-f0-9]{64}$/i.test(a) || !/^[a-f0-9]{64}$/i.test(b)) {
     return false;
   }
-  const bufA = Buffer.from(a.toLowerCase(), 'hex');
-  const bufB = Buffer.from(b.toLowerCase(), 'hex');
-  return bufA.length === bufB.length && crypto.timingSafeEqual(bufA, bufB);
+  const normA = a.toLowerCase();
+  const normB = b.toLowerCase();
+  let diff = normA.length ^ normB.length;
+  for (let i = 0; i < normA.length; i++) {
+    diff |= normA.charCodeAt(i) ^ normB.charCodeAt(i);
+  }
+  return diff === 0;
 }
 
 function normalizeVerificationPhone(phone: string): string {
@@ -247,8 +256,9 @@ function normalizeVerificationPhone(phone: string): string {
 
 /**
  * Verifies against Firestore's public /bookingStatus/{bookingReference} record (using only
- * public project config, zero Admin SDK secrets) that the booking genuinely exists, was
- * recently created, is in Pending status, and matches both the salted email and phone hashes.
+ * public project config + Firestore REST API, zero Admin SDK secrets) that the booking
+ * genuinely exists, was recently created, is in Pending status, and matches both the
+ * salted email and phone hashes. Compatible with Node.js and Cloudflare Workers.
  */
 export async function verifyBookingWithFirestore(
   data: ValidatedBookingNotification,
@@ -263,10 +273,7 @@ export async function verifyBookingWithFirestore(
   const endpoint = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(databaseId)}/documents/bookingStatus/${encodeURIComponent(data.bookingReference)}`;
 
   try {
-    const res = await fetch(endpoint, {
-      method: 'GET',
-      signal: AbortSignal.timeout(5000),
-    });
+    const res = await fetchWithTimeout(endpoint, { method: 'GET' }, 5000);
 
     if (res.status === 404) {
       return { verified: false, reason: 'Booking reference not found.' };
@@ -299,11 +306,13 @@ export async function verifyBookingWithFirestore(
       }
     }
 
-    const expectedEmailHash = sha256Hex(`PEGASUS-VERIFY:${data.bookingReference}:EMAIL:${data.email}`);
     const normalizedPhone = normalizeVerificationPhone(data.phone);
-    const expectedPhoneHash = normalizedPhone
-      ? sha256Hex(`PEGASUS-VERIFY:${data.bookingReference}:PHONE:${normalizedPhone}`)
-      : '';
+    const [expectedEmailHash, expectedPhoneHash] = await Promise.all([
+      sha256Hex(`PEGASUS-VERIFY:${data.bookingReference}:EMAIL:${data.email}`),
+      normalizedPhone
+        ? sha256Hex(`PEGASUS-VERIFY:${data.bookingReference}:PHONE:${normalizedPhone}`)
+        : Promise.resolve(''),
+    ]);
 
     if (!timingSafeHexEquals(expectedEmailHash, storedEmailHash) || !timingSafeHexEquals(expectedPhoneHash, storedPhoneHash)) {
       return { verified: false, reason: 'Contact verification mismatch.' };
@@ -345,7 +354,10 @@ export async function processWhatsAppBookingNotification(params: {
   rawBody: unknown;
   clientIp?: string;
   firebaseConfig: FirebasePublicConfig;
+  env?: WhatsAppServerEnv;
 }): Promise<ProcessNotificationResult> {
+  const env = resolveEnv(params.env);
+
   const rateLimit = consumeRateLimit(whatsappRateLimitBuckets, params.clientIp || 'unknown', {
     windowMs: 10 * 60 * 1000,
     maxRequests: 5,
@@ -390,7 +402,12 @@ export async function processWhatsAppBookingNotification(params: {
     };
   }
 
-  const verification = await verifyBookingWithFirestore(payload, params.firebaseConfig);
+  const effectiveFirebaseConfig: FirebasePublicConfig = {
+    projectId: env.FIREBASE_PROJECT_ID?.trim() || params.firebaseConfig.projectId,
+    firestoreDatabaseId: env.FIREBASE_DATABASE_ID?.trim() || params.firebaseConfig.firestoreDatabaseId,
+  };
+
+  const verification = await verifyBookingWithFirestore(payload, effectiveFirebaseConfig);
   if (!verification.verified) {
     return {
       statusCode: verification.unavailable ? 503 : 403,
@@ -402,10 +419,10 @@ export async function processWhatsAppBookingNotification(params: {
     };
   }
 
-  const accessToken = process.env.WHATSAPP_ACCESS_TOKEN?.trim() || '';
-  const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID?.trim() || '';
-  const apiVersion = process.env.WHATSAPP_API_VERSION?.trim() || 'v21.0';
-  const recipient = cleanRecipientDigits(process.env.WHATSAPP_RECIPIENT_NUMBER || '201109790984');
+  const accessToken = env.WHATSAPP_ACCESS_TOKEN?.trim() || '';
+  const phoneNumberId = env.WHATSAPP_PHONE_NUMBER_ID?.trim() || '';
+  const apiVersion = env.WHATSAPP_API_VERSION?.trim() || 'v21.0';
+  const recipient = cleanRecipientDigits(env.WHATSAPP_RECIPIENT_NUMBER || '201109790984');
   const messageBody = formatNewBookingWhatsAppMessage(payload);
 
   const missing: string[] = [];
@@ -429,24 +446,27 @@ export async function processWhatsAppBookingNotification(params: {
 
   try {
     const endpoint = `https://graph.facebook.com/${encodeURIComponent(apiVersion)}/${encodeURIComponent(phoneNumberId)}/messages`;
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        'Content-Type': 'application/json',
-      },
-      signal: AbortSignal.timeout(8000),
-      body: JSON.stringify({
-        messaging_product: 'whatsapp',
-        recipient_type: 'individual',
-        to: recipient,
-        type: 'text',
-        text: {
-          preview_url: false,
-          body: messageBody,
+    const response = await fetchWithTimeout(
+      endpoint,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
         },
-      }),
-    });
+        body: JSON.stringify({
+          messaging_product: 'whatsapp',
+          recipient_type: 'individual',
+          to: recipient,
+          type: 'text',
+          text: {
+            preview_url: false,
+            body: messageBody,
+          },
+        }),
+      },
+      8000
+    );
 
     const data = (await response.json().catch(() => ({}))) as {
       messages?: Array<{ id?: string }>;

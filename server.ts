@@ -6,16 +6,16 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import {
   consumeRateLimit,
-  loadFirebasePublicConfig,
   processWhatsAppBookingNotification,
   type RateLimitBucket,
 } from './server/whatsappBookingCore.ts';
+import { loadFirebasePublicConfigFromFile } from './server/firebaseConfigFile.ts';
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
 const isProduction = process.env.NODE_ENV === 'production';
 
-const firebasePublicConfig = loadFirebasePublicConfig(currentDir);
+const firebasePublicConfig = loadFirebasePublicConfigFromFile(currentDir);
 
 function createRateLimiter(options: {
   windowMs: number;
