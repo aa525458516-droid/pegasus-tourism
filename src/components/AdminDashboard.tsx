@@ -28,7 +28,8 @@ import {
 import { 
   subscribeToTours, 
   saveTour, 
-  deleteTour 
+  deleteTour,
+  syncLegacyTourPricesToFirestore
 } from '../services/tourService';
 import { 
   subscribeToMessages, 
@@ -51,7 +52,8 @@ import { POPULAR_LOCATIONS } from '../data/initialData';
 import {
   subscribeToDestinations,
   saveDestination,
-  deleteDestination
+  deleteDestination,
+  syncLegacyDestinationPricesToFirestore
 } from '../services/destinationService';
 import { AdminImageUploader } from './AdminImageUploader';
 import {
@@ -230,22 +232,22 @@ const AdminCustomTripCard: React.FC<{
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
-            onClick={() => applyBenchmark(220, 150, 70)}
+            onClick={() => applyBenchmark(109, 70, 39)}
             className="px-2.5 py-1 rounded-lg bg-white hover:bg-[#FDFBF7] border border-[#D5CDBD] hover:border-[#D4AF37] text-[11px] font-semibold text-slate-800 transition shadow-2xs cursor-pointer flex items-center gap-1"
-            title="Cairo (Pyramids & Museum) = 220 EUR"
+            title="Cairo (Pyramids & Museum) = 109 EUR / person"
           >
             <span className="w-1.5 h-1.5 rounded-full bg-purple-500" />
-            <span>القاهرة والأهرامات (220€)</span>
+            <span>القاهرة والأهرامات (109€)</span>
           </button>
 
           <button
             type="button"
-            onClick={() => applyBenchmark(185, 125, 60)}
+            onClick={() => applyBenchmark(89, 55, 34)}
             className="px-2.5 py-1 rounded-lg bg-white hover:bg-[#FDFBF7] border border-[#D5CDBD] hover:border-[#D4AF37] text-[11px] font-semibold text-slate-800 transition shadow-2xs cursor-pointer flex items-center gap-1"
-            title="Luxor (Valley of the Kings & Karnak) = 185 EUR"
+            title="Luxor (Valley of the Kings & Karnak) = 89 EUR / person"
           >
             <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-            <span>الأقصر ووادي الملوك (185€)</span>
+            <span>الأقصر ووادي الملوك (89€)</span>
           </button>
 
           <button
@@ -260,22 +262,22 @@ const AdminCustomTripCard: React.FC<{
 
           <button
             type="button"
-            onClick={() => applyBenchmark(99, 65, 34)}
+            onClick={() => applyBenchmark(49, 30, 19)}
             className="px-2.5 py-1 rounded-lg bg-white hover:bg-[#FDFBF7] border border-[#D5CDBD] hover:border-[#D4AF37] text-[11px] font-semibold text-slate-800 transition shadow-2xs cursor-pointer flex items-center gap-1"
-            title="Marsa Alam Abu Dabbab = 99 EUR"
+            title="Marsa Alam Abu Dabbab = 49 EUR / person"
           >
             <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
-            <span>مرسى علم وأبو دباب (99€)</span>
+            <span>مرسى علم وأبو دباب (49€)</span>
           </button>
 
           <button
             type="button"
-            onClick={() => applyBenchmark(85, 55, 30)}
+            onClick={() => applyBenchmark(42, 25, 17)}
             className="px-2.5 py-1 rounded-lg bg-white hover:bg-[#FDFBF7] border border-[#D5CDBD] hover:border-[#D4AF37] text-[11px] font-semibold text-slate-800 transition shadow-2xs cursor-pointer flex items-center gap-1"
-            title="Dolphin House Snorkeling = 85 EUR"
+            title="Dolphin House Snorkeling = 42 EUR / person"
           >
             <span className="w-1.5 h-1.5 rounded-full bg-cyan-500" />
-            <span>رحلة الدلافين (85€)</span>
+            <span>رحلة الدلافين (42€)</span>
           </button>
 
           <button
@@ -300,12 +302,12 @@ const AdminCustomTripCard: React.FC<{
 
           <button
             type="button"
-            onClick={() => applyBenchmark(45, 30, 15)}
+            onClick={() => applyBenchmark(39, 25, 14)}
             className="px-2.5 py-1 rounded-lg bg-white hover:bg-[#FDFBF7] border border-[#D5CDBD] hover:border-[#D4AF37] text-[11px] font-semibold text-slate-800 transition shadow-2xs cursor-pointer flex items-center gap-1"
-            title="Desert Quad Safari = 45 EUR"
+            title="Desert Quad Safari = 39 EUR / person"
           >
             <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />
-            <span>سفاري الدبابات (45€)</span>
+            <span>سفاري الدبابات (39€)</span>
           </button>
 
           <button
@@ -597,6 +599,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onClose }) => {
     const unsubMessages = subscribeToMessages(setMessages);
     const unsubAdmins = subscribeToAdminEmails(setAdminEmailsList);
     setCompanySettings(getCompanySettings());
+    syncLegacyTourPricesToFirestore().catch(() => {});
+    syncLegacyDestinationPricesToFirestore().catch(() => {});
 
     const refreshCustomTrips = () => {
       getAllCustomTripRequests().then((trips) => {

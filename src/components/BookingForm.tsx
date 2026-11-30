@@ -12,6 +12,7 @@ import {
   resolveVehicleDisplayName,
 } from '../services/settingsService';
 import { playBookingChime, getAdminWhatsAppAlertUrl } from '../services/notificationService';
+import { calculateTourTotalPrice } from '../utils/pricingCalculator';
 import {
   Booking,
   ServiceType,
@@ -363,13 +364,13 @@ export const BookingForm: React.FC<BookingFormProps> = ({
           ? resolveTransferPrice(origin.trim(), destination.trim(), vehicleType, tripType, pricingRules)
           : null;
 
-      const tourPrice =
-        bookingMode === 'ready_tour' && selectedTourObj && typeof selectedTourObj.pricePerPerson === 'number' && selectedTourObj.pricePerPerson > 0
-          ? selectedTourObj.pricePerPerson
+      const tourTotalPrice =
+        bookingMode === 'ready_tour'
+          ? calculateTourTotalPrice(selectedTourObj?.pricePerPerson, safePassengers)
           : null;
 
-      const quotedPrice = bookingMode === 'ready_tour' ? tourPrice : transferQuote?.amount ?? null;
-      const priceCurrency = bookingMode === 'ready_tour' ? (tourPrice ? 'EUR' : undefined) : (transferQuote?.currency || undefined);
+      const quotedPrice = bookingMode === 'ready_tour' ? tourTotalPrice : transferQuote?.amount ?? null;
+      const priceCurrency = bookingMode === 'ready_tour' ? (tourTotalPrice ? 'EUR' : undefined) : (transferQuote?.currency || undefined);
       const priceStatus: 'fixed' | 'price_on_request' =
         typeof quotedPrice === 'number' && quotedPrice > 0 ? 'fixed' : 'price_on_request';
 
@@ -460,9 +461,14 @@ export const BookingForm: React.FC<BookingFormProps> = ({
     const whatsappUrl = getAdminWhatsAppAlertUrl(submittedBooking);
     const submittedVehicleLabel =
       submittedBooking.vehicleName || resolveVehicleDisplayName(submittedBooking.vehicleType, vehicles, language);
+    const submittedTourObj = submittedBooking.tourId
+      ? tours.find((tr) => tr.id === submittedBooking.tourId)
+      : undefined;
     const submittedPriceLabel =
       typeof submittedBooking.quotedPrice === 'number' && submittedBooking.quotedPrice > 0
-        ? `${submittedBooking.quotedPrice} ${submittedBooking.priceCurrency || 'EUR'}`
+        ? submittedBooking.serviceType === 'tour' && submittedTourObj?.pricePerPerson
+          ? `${submittedBooking.quotedPrice} ${submittedBooking.priceCurrency || 'EUR'} (${submittedTourObj.pricePerPerson} EUR / ${t('tours.perPerson')} × ${submittedBooking.passengerCount})`
+          : `${submittedBooking.quotedPrice} ${submittedBooking.priceCurrency || 'EUR'}`
         : t('booking.priceOnRequest');
 
     return (
@@ -760,22 +766,25 @@ export const BookingForm: React.FC<BookingFormProps> = ({
                     {(() => {
                       const chosenTour = tours.find((tr) => tr.id === selectedTourId);
                       if (!chosenTour || !chosenTour.pricePerPerson) return null;
+                      const totalForPax = calculateTourTotalPrice(chosenTour.pricePerPerson, passengerCount);
                       return (
-                        <div className="mt-2 p-2.5 rounded-lg bg-[#FAF7EE] border border-[#D4AF37]/50 flex items-center justify-between text-xs shadow-2xs">
-                          <span className="font-semibold text-slate-700 flex items-center gap-1.5">
-                            <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
-                            <span>
-                              {language === 'ru'
-                                ? 'Официальная цена экскурсии:'
-                                : language === 'ar'
-                                ? 'السعر الرسمي للرحلة:'
-                                : language === 'de'
-                                ? 'Offizieller Ausflugspreis:'
-                                : 'Official Excursion Rate:'}
+                        <div className="mt-2 p-3 rounded-lg bg-[#FAF7EE] border border-[#D4AF37]/50 flex flex-wrap items-center justify-between gap-2 text-xs shadow-2xs">
+                          <div>
+                            <span className="font-semibold text-slate-700 flex items-center gap-1.5">
+                              <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
+                              <span>{t('tours.pricePerPerson')}:</span>
+                              <span className="font-bold text-[#0D1B2A]">
+                                {chosenTour.pricePerPerson} EUR / {t('tours.perPerson')}
+                              </span>
                             </span>
-                          </span>
-                          <span className="font-black text-sm text-[#0D1B2A] bg-white px-2.5 py-0.5 rounded-md border border-[#D4AF37]/40">
-                            {chosenTour.pricePerPerson} EUR <span className="text-[10px] font-normal text-slate-500">/ {t('tours.perPerson')}</span>
+                            <span className="text-[11px] text-slate-500 block mt-0.5">
+                              {chosenTour.pricePerPerson} EUR × {passengerCount}{' '}
+                              {language === 'ru' ? 'чел.' : language === 'ar' ? 'أفراد' : language === 'de' ? 'Pers.' : passengerCount === 1 ? 'Person' : 'Persons'}
+                            </span>
+                          </div>
+                          <span className="font-black text-sm text-[#0D1B2A] bg-white px-2.5 py-1 rounded-md border border-[#D4AF37]/40">
+                            {language === 'ru' ? 'Итого:' : language === 'ar' ? 'الإجمالي:' : language === 'de' ? 'Gesamt:' : 'Total:'}{' '}
+                            {totalForPax} EUR
                           </span>
                         </div>
                       );
@@ -1794,8 +1803,9 @@ export const BookingForm: React.FC<BookingFormProps> = ({
                       {(() => {
                         if (bookingMode === 'ready_tour') {
                           const chosenTour = tours.find((tr) => tr.id === selectedTourId);
-                          return chosenTour && typeof chosenTour.pricePerPerson === 'number' && chosenTour.pricePerPerson > 0
-                            ? `${chosenTour.pricePerPerson} EUR / ${t('tours.perPerson')}`
+                          const totalForPax = calculateTourTotalPrice(chosenTour?.pricePerPerson, passengerCount);
+                          return chosenTour && totalForPax
+                            ? `${totalForPax} EUR (${chosenTour.pricePerPerson} EUR / ${t('tours.perPerson')} × ${passengerCount})`
                             : t('booking.priceOnRequest');
                         }
                         const quote = resolveTransferPrice(origin, destination, vehicleType, tripType, pricingRules);

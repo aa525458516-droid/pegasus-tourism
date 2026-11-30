@@ -205,9 +205,9 @@ export const ToursSection: React.FC<ToursSectionProps> = ({
                     </div>
 
                     {tour.pricePerPerson && (
-                      <div className="absolute top-3 right-3 rtl:right-auto rtl:left-3 bg-gradient-to-r from-[#D4AF37] to-[#ECC974] text-[#0D1B2A] font-extrabold text-xs px-2.5 py-1 rounded-lg shadow-md border border-white/60 flex items-center gap-1">
+                      <div className="absolute top-3 right-3 rtl:right-auto rtl:left-3 bg-gradient-to-r from-[#D4AF37] to-[#ECC974] text-[#0D1B2A] font-extrabold text-xs px-2.5 py-1 rounded-lg shadow-md border border-white/60 flex items-baseline gap-1">
                         <span className="text-sm font-black">{tour.pricePerPerson}</span>
-                        <span className="text-[10px] font-bold">EUR</span>
+                        <span className="text-[10px] font-bold">EUR / {t('tours.perPerson')}</span>
                       </div>
                     )}
 

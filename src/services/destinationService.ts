@@ -5,6 +5,14 @@ import { INITIAL_DESTINATIONS } from '../data/initialData';
 
 const COLLECTION_NAME = 'destinations';
 
+const LEGACY_DESTINATION_PRICE_UPDATES: Record<string, { oldPrice: number; newPrice: number }> = {
+  'dest-giza-pyramids': { oldPrice: 220, newPrice: 109 },
+  'dest-luxor-karnak': { oldPrice: 185, newPrice: 89 },
+  'dest-abu-dabbab': { oldPrice: 99, newPrice: 49 },
+  'dest-dolphin-house': { oldPrice: 85, newPrice: 42 },
+  'dest-hurghada-desert': { oldPrice: 45, newPrice: 39 },
+};
+
 function cleanLegacyDestinationText(text?: string): string | undefined {
   if (!text) return text;
   if (!/carolin/i.test(text)) return text;
@@ -17,8 +25,14 @@ function cleanLegacyDestinationText(text?: string): string | undefined {
 
 function enrichDestinationLocalization(dest: DestinationItem): DestinationItem {
   const base = INITIAL_DESTINATIONS.find((d) => d.id === dest.id);
+  const rule = LEGACY_DESTINATION_PRICE_UPDATES[dest.id];
+  const pricePerPerson =
+    rule && (dest.pricePerPerson === rule.oldPrice || dest.pricePerPerson == null)
+      ? rule.newPrice
+      : dest.pricePerPerson;
   return {
     ...dest,
+    pricePerPerson,
     name: cleanLegacyDestinationText(dest.name) ?? dest.name,
     nameDe: /carolin/i.test(dest.nameDe || '')
       ? (base?.nameDe || cleanLegacyDestinationText(dest.nameDe) || dest.nameDe)
@@ -27,6 +41,20 @@ function enrichDestinationLocalization(dest: DestinationItem): DestinationItem {
     nameRu: dest.nameRu ?? base?.nameRu,
     descriptionRu: dest.descriptionRu ?? base?.descriptionRu,
   };
+}
+
+export async function syncLegacyDestinationPricesToFirestore(): Promise<number> {
+  const snap = await getDocs(collection(db, COLLECTION_NAME));
+  let updatedCount = 0;
+  for (const docSnap of snap.docs) {
+    const raw = docSnap.data() as DestinationItem;
+    const rule = LEGACY_DESTINATION_PRICE_UPDATES[docSnap.id];
+    if (rule && raw.pricePerPerson === rule.oldPrice) {
+      await setDoc(doc(db, COLLECTION_NAME, docSnap.id), { pricePerPerson: rule.newPrice }, { merge: true });
+      updatedCount += 1;
+    }
+  }
+  return updatedCount;
 }
 
 let cachedDestinations: DestinationItem[] = [...INITIAL_DESTINATIONS];

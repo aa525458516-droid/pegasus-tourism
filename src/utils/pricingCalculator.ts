@@ -19,8 +19,8 @@ export const EXCURSION_BENCHMARK_PRICES: ExcursionBenchmarkPrice[] = [
     id: 'kairo',
     tour: 'Cairo - Pyramids of Giza & Egyptian Museum',
     tourAr: 'القاهرة والجيزة والأهرامات والمتحف',
-    adultPriceEur: 220,
-    childPriceEur: 110,
+    adultPriceEur: 109,
+    childPriceEur: 109,
     durationText: 'Full Day (~18h)',
     destination: 'Cairo & Giza',
     category: 'cultural',
@@ -29,8 +29,8 @@ export const EXCURSION_BENCHMARK_PRICES: ExcursionBenchmarkPrice[] = [
     id: 'luxor',
     tour: 'Luxor - Valley of the Kings & Karnak Temple',
     tourAr: 'الأقصر ومعابد الكرنك ووادي الملوك',
-    adultPriceEur: 185,
-    childPriceEur: 90,
+    adultPriceEur: 89,
+    childPriceEur: 89,
     durationText: 'Full Day (~16h)',
     destination: 'Luxor',
     category: 'cultural',
@@ -49,7 +49,7 @@ export const EXCURSION_BENCHMARK_PRICES: ExcursionBenchmarkPrice[] = [
     id: 'marsaalam',
     tour: 'Marsa Alam - Abu Dabbab Sea Turtle Bay',
     tourAr: 'مرسى علم وخليج السلاحف أبو دباب',
-    adultPriceEur: 99,
+    adultPriceEur: 49,
     childPriceEur: 49,
     durationText: 'Full Day (~12h)',
     destination: 'Marsa Alam',
@@ -59,8 +59,8 @@ export const EXCURSION_BENCHMARK_PRICES: ExcursionBenchmarkPrice[] = [
     id: 'delfintour',
     tour: 'Dolphin House Reef Excursion',
     tourAr: 'رحلة الدلافين والسباحة في الشعاب',
-    adultPriceEur: 85,
-    childPriceEur: 40,
+    adultPriceEur: 42,
+    childPriceEur: 42,
     durationText: 'Full Day',
     destination: 'Red Sea Marine Park',
     category: 'marine',
@@ -89,8 +89,8 @@ export const EXCURSION_BENCHMARK_PRICES: ExcursionBenchmarkPrice[] = [
     id: 'quadtour',
     tour: 'Safari Quad & Spider Adventure',
     tourAr: 'سفاري صحراء الدبابات والبيتش باجي',
-    adultPriceEur: 45,
-    childPriceEur: 25,
+    adultPriceEur: 39,
+    childPriceEur: 39,
     durationText: '3 - 4 Hours',
     destination: 'Hurghada Desert',
     category: 'safari',
@@ -151,13 +151,13 @@ export function calculateSuggestedTripPrice(distanceKmOrDestination: number | st
 
   let price = 70;
   if (km > 400) {
-    price = 220;
+    price = 109;
   } else if (km > 300) {
-    price = 185;
+    price = 89;
   } else if (km > 200) {
-    price = 99;
+    price = 49;
   } else if (km > 80) {
-    price = 85;
+    price = 42;
   } else if (km > 40) {
     price = 60;
   } else {
@@ -171,4 +171,18 @@ export function calculateSuggestedTripPrice(distanceKmOrDestination: number | st
     internalCostEur,
     marginEur: price - internalCostEur,
   };
+}
+
+/**
+ * Computes total fixed tour booking price based strictly on passengerCount × pricePerPerson.
+ */
+export function calculateTourTotalPrice(
+  pricePerPerson: number | null | undefined,
+  passengerCount: number
+): number | null {
+  if (typeof pricePerPerson !== 'number' || !Number.isFinite(pricePerPerson) || pricePerPerson <= 0) {
+    return null;
+  }
+  const safePassengers = Math.max(1, Math.round(Number(passengerCount) || 1));
+  return Math.round(pricePerPerson * safePassengers * 100) / 100;
 }

@@ -130,13 +130,13 @@ export const TourDetailModal: React.FC<TourDetailModalProps> = ({
           <div className="bg-white rounded-xl border border-[#EAE4D9] p-4 flex flex-wrap items-center justify-between gap-4 shadow-xs">
             <div>
               <span className="text-xs text-slate-400 uppercase tracking-wider block font-semibold">
-                {language === 'ru' ? 'Стоимость тура' : language === 'ar' ? 'تسعير الرحلة' : language === 'de' ? 'Tourpreis' : 'Tour Pricing'}
+                {t('tours.pricePerPerson')}
               </span>
-              <div className="text-xl sm:text-2xl font-bold font-heading text-[#0D1B2A] flex items-baseline gap-1">
+              <div className="text-xl sm:text-2xl font-bold font-heading text-[#0D1B2A] flex items-baseline gap-1.5">
                 {tour.pricePerPerson ? (
                   <>
-                    <span className="text-[#D4AF37] text-base">{language === 'ru' ? 'От' : language === 'ar' ? 'ابتداءً من' : language === 'de' ? 'Ab' : 'From'}</span> {tour.pricePerPerson} EUR
-                    <span className="text-xs font-normal text-slate-500 font-sans">/ {t('tours.perPerson')}</span>
+                    <span>{tour.pricePerPerson} EUR</span>
+                    <span className="text-xs font-semibold text-slate-600 font-sans">/ {t('tours.perPerson')}</span>
                   </>
                 ) : (
                   <span className="text-sm font-sans font-semibold text-amber-800">

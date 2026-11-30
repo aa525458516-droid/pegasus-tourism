@@ -164,7 +164,7 @@ export const DestinationsSection: React.FC<DestinationsSectionProps> = ({
                     {dest.pricePerPerson && (
                       <div className="absolute top-3 left-3 rtl:left-auto rtl:right-3">
                         <span className="px-2.5 py-1 rounded-lg text-xs font-black bg-gradient-to-r from-[#D4AF37] to-[#ECC974] text-[#0D1B2A] shadow-md border border-white/60">
-                          {dest.pricePerPerson} EUR
+                          {dest.pricePerPerson} EUR / {t('tours.perPerson')}
                         </span>
                       </div>
                     )}
@@ -204,10 +204,10 @@ export const DestinationsSection: React.FC<DestinationsSectionProps> = ({
                     {/* Prominent Price Pill */}
                     <div className="flex items-center justify-between py-2 px-3 bg-[#FAF7F0] rounded-xl border border-[#EAE4D9] mb-1">
                       <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wide">
-                        {language === 'ar' ? 'السعر للشخص:' : language === 'de' ? 'Preis pro Person:' : language === 'ru' ? 'Официальная цена:' : 'Official Rate:'}
+                        {t('tours.pricePerPerson')}:
                       </span>
                       <span className="text-sm font-black text-[#0D1B2A]">
-                        {dest.pricePerPerson ? `${dest.pricePerPerson} EUR` : t('booking.priceOnRequest')}
+                        {dest.pricePerPerson ? `${dest.pricePerPerson} EUR / ${t('tours.perPerson')}` : t('booking.priceOnRequest')}
                       </span>
                     </div>
                   </div>
