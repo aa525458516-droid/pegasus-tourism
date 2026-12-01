@@ -14,6 +14,7 @@ export interface WhatsAppServerEnv {
 
 export interface WhatsAppBookingPayload {
   bookingReference?: unknown;
+  trackingToken?: unknown;
   customerName?: unknown;
   phone?: unknown;
   email?: unknown;
@@ -31,6 +32,7 @@ export interface WhatsAppBookingPayload {
 
 export interface ValidatedBookingNotification {
   bookingReference: string;
+  trackingToken: string;
   customerName: string;
   phone: string;
   email: string;
@@ -180,6 +182,7 @@ export function validateWhatsAppPayload(
 
   const payload = raw as WhatsAppBookingPayload;
   const bookingReference = sanitizeField(payload.bookingReference, '', 40).toUpperCase();
+  const trackingToken = sanitizeField(payload.trackingToken, '', 80).toLowerCase();
   const customerName = sanitizeField(payload.customerName, '', 100);
   const phone = sanitizeField(payload.phone, '', 50);
   const email = sanitizeField(payload.email, '', 100).toLowerCase();
@@ -189,6 +192,9 @@ export function validateWhatsAppPayload(
   }
   if (!BOOKING_REF_REGEX.test(bookingReference)) {
     return { ok: false, message: 'Invalid bookingReference format.' };
+  }
+  if (!/^[a-f0-9]{64}$/.test(trackingToken)) {
+    return { ok: false, message: 'Valid trackingToken is required.' };
   }
   if (customerName.length < 2) {
     return { ok: false, message: 'customerName must be at least 2 characters.' };
@@ -210,6 +216,7 @@ export function validateWhatsAppPayload(
     ok: true,
     data: {
       bookingReference,
+      trackingToken,
       customerName,
       phone,
       email,
@@ -227,7 +234,7 @@ export function validateWhatsAppPayload(
   };
 }
 
-async function sha256Hex(input: string): Promise<string> {
+export async function sha256Hex(input: string): Promise<string> {
   const bytes = textEncoder.encode(input);
   const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
   return Array.from(new Uint8Array(digest))
@@ -235,7 +242,7 @@ async function sha256Hex(input: string): Promise<string> {
     .join('');
 }
 
-function timingSafeHexEquals(a: string, b: string): boolean {
+export function timingSafeHexEquals(a: string, b: string): boolean {
   if (!/^[a-f0-9]{64}$/i.test(a) || !/^[a-f0-9]{64}$/i.test(b)) {
     return false;
   }
@@ -248,17 +255,14 @@ function timingSafeHexEquals(a: string, b: string): boolean {
   return diff === 0;
 }
 
-function normalizeVerificationPhone(phone: string): string {
-  const digits = (phone || '').replace(/\D/g, '');
-  if (!digits) return '';
-  return digits.length >= 8 ? digits.slice(-8) : digits;
+export function normalizeVerificationPhone(phone: string): string {
+  return (phone || '').replace(/\D/g, '');
 }
 
 /**
- * Verifies against Firestore's public /bookingStatus/{bookingReference} record (using only
- * public project config + Firestore REST API, zero Admin SDK secrets) that the booking
- * genuinely exists, was recently created, is in Pending status, and matches both the
- * salted email and phone hashes. Compatible with Node.js and Cloudflare Workers.
+ * Verifies against Firestore's capability-addressed /publicTracking/{trackingToken} record
+ * via unauthenticated Firestore REST API — requiring NO Service Account, NO billing,
+ * and NO public read on /bookings or /bookingStatus.
  */
 export async function verifyBookingWithFirestore(
   data: ValidatedBookingNotification,
@@ -270,13 +274,21 @@ export async function verifyBookingWithFirestore(
     return { verified: false, reason: 'Firebase project configuration not found.', unavailable: true };
   }
 
-  const endpoint = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(databaseId)}/documents/bookingStatus/${encodeURIComponent(data.bookingReference)}`;
+  if (!/^[a-f0-9]{64}$/.test(data.trackingToken)) {
+    return { verified: false, reason: 'Valid trackingToken is required.' };
+  }
+
+  const baseDocsUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(databaseId)}/documents/publicTracking`;
 
   try {
-    const res = await fetchWithTimeout(endpoint, { method: 'GET' }, 5000);
+    const res = await fetchWithTimeout(
+      `${baseDocsUrl}/${encodeURIComponent(data.trackingToken)}`,
+      { method: 'GET' },
+      5000
+    );
 
     if (res.status === 404) {
-      return { verified: false, reason: 'Booking reference not found.' };
+      return { verified: false, reason: 'Booking verification record not found.' };
     }
     if (!res.ok) {
       return { verified: false, reason: `Verification lookup failed (HTTP ${res.status}).`, unavailable: true };
@@ -287,13 +299,28 @@ export async function verifyBookingWithFirestore(
     };
     const fields = doc?.fields;
     if (!fields) {
-      return { verified: false, reason: 'Invalid booking status document.' };
+      return { verified: false, reason: 'Invalid booking tracking document.' };
     }
 
+    const storedKind = fields.kind?.stringValue || '';
+    const storedRef = fields.reference?.stringValue || '';
     const storedStatus = fields.status?.stringValue || '';
-    const storedEmailHash = fields.verifyEmailHash?.stringValue || '';
-    const storedPhoneHash = fields.verifyPhoneHash?.stringValue || '';
+    const storedPickupDate = sanitizeField(fields.pickupDate?.stringValue, '', 30);
+    const storedOrigin = sanitizeField(fields.origin?.stringValue, '', 200);
+    const storedDestination = sanitizeField(fields.destination?.stringValue, '', 200);
     const createdAtIso = fields.createdAt?.stringValue || '';
+
+    if (storedKind !== 'booking' || storedRef !== data.bookingReference) {
+      return { verified: false, reason: 'Booking reference mismatch.' };
+    }
+
+    if (
+      (storedPickupDate && storedPickupDate !== data.pickupDate) ||
+      (storedOrigin && storedOrigin !== data.origin) ||
+      (storedDestination && storedDestination !== data.destination)
+    ) {
+      return { verified: false, reason: 'Booking details mismatch.' };
+    }
 
     if (storedStatus !== 'Pending') {
       return { verified: false, reason: 'Notifications are only sent for newly created Pending bookings.' };
@@ -304,18 +331,6 @@ export async function verifyBookingWithFirestore(
       if (Number.isFinite(createdMs) && Date.now() - createdMs > REFERENCE_DEDUP_WINDOW_MS) {
         return { verified: false, reason: 'Booking notification window has expired.' };
       }
-    }
-
-    const normalizedPhone = normalizeVerificationPhone(data.phone);
-    const [expectedEmailHash, expectedPhoneHash] = await Promise.all([
-      sha256Hex(`PEGASUS-VERIFY:${data.bookingReference}:EMAIL:${data.email}`),
-      normalizedPhone
-        ? sha256Hex(`PEGASUS-VERIFY:${data.bookingReference}:PHONE:${normalizedPhone}`)
-        : Promise.resolve(''),
-    ]);
-
-    if (!timingSafeHexEquals(expectedEmailHash, storedEmailHash) || !timingSafeHexEquals(expectedPhoneHash, storedPhoneHash)) {
-      return { verified: false, reason: 'Contact verification mismatch.' };
     }
 
     return { verified: true };

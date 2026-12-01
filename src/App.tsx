@@ -274,11 +274,15 @@ function MainApp() {
     }
     setCurrentTab(page);
 
-    // Parse URL search params (e.g. ?ref=PEG-XXXX)
+    // Parse URL search params (e.g. ?ref=PEG-XXXX&token=...)
     const searchParams = new URLSearchParams(window.location.search);
     const refParam = searchParams.get('ref');
+    const tokenParam = searchParams.get('token');
     if (refParam) {
       setTrackInitialRef(refParam.trim());
+    }
+    if (tokenParam) {
+      setTrackInitialContact(tokenParam.trim());
     }
   }, []);
 
@@ -293,8 +297,12 @@ function MainApp() {
 
       const searchParams = new URLSearchParams(window.location.search);
       const refParam = searchParams.get('ref');
+      const tokenParam = searchParams.get('token');
       if (refParam) {
         setTrackInitialRef(refParam.trim());
+      }
+      if (tokenParam) {
+        setTrackInitialContact(tokenParam.trim());
       }
     };
 

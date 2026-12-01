@@ -82,6 +82,7 @@ export const CustomTripBuilderPage: React.FC<CustomTripBuilderPageProps> = ({
   const [loading, setLoading] = useState(false);
   const [submittedTrip, setSubmittedTrip] = useState<CustomTripRequest | null>(null);
   const [copied, setCopied] = useState(false);
+  const [copiedToken, setCopiedToken] = useState(false);
 
   const categories = [
     { id: 'all', label: language === 'ru' ? 'Все активности' : language === 'ar' ? 'جميع الأنشطة' : language === 'de' ? 'Alle Aktivitäten' : 'All Experiences' },
@@ -266,6 +267,14 @@ export const CustomTripBuilderPage: React.FC<CustomTripBuilderPageProps> = ({
       navigator.clipboard.writeText(submittedTrip.referenceNumber);
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
+    }
+  };
+
+  const handleCopyTrackingToken = () => {
+    if (submittedTrip?.trackingToken) {
+      navigator.clipboard.writeText(submittedTrip.trackingToken);
+      setCopiedToken(true);
+      setTimeout(() => setCopiedToken(false), 2500);
     }
   };
 
@@ -1093,12 +1102,39 @@ export const CustomTripBuilderPage: React.FC<CustomTripBuilderPageProps> = ({
               </button>
             </div>
 
+            {submittedTrip.trackingToken && (
+              <div className="p-4 rounded-xl bg-white border border-[#D4AF37]/60 max-w-md mx-auto text-left rtl:text-right space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] uppercase font-bold text-slate-500">
+                    {language === 'ru'
+                      ? 'Секретный ключ отслеживания (сохраните его)'
+                      : language === 'ar'
+                      ? 'مفتاح التتبع السري (يرجى حفظه لمتابعة الطلب)'
+                      : language === 'de'
+                      ? 'Geheimer Tracking-Schlüssel (bitte speichern)'
+                      : 'Secret Tracking Key (save for status tracking)'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleCopyTrackingToken}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#0D1B2A] text-[#D4AF37] text-[11px] font-bold hover:bg-[#1B263B] transition cursor-pointer"
+                  >
+                    {copiedToken ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                    <span>{copiedToken ? t('booking.copied') : (language === 'ar' ? 'نسخ المفتاح' : language === 'de' ? 'Kopieren' : language === 'ru' ? 'Копировать' : 'Copy Key')}</span>
+                  </button>
+                </div>
+                <p className="text-[11px] font-mono font-semibold text-[#0D1B2A] break-all select-all" dir="ltr">
+                  {submittedTrip.trackingToken}
+                </p>
+              </div>
+            )}
+
             {/* Action Buttons */}
             <div className="flex flex-wrap items-center justify-center gap-3 pt-4">
               {onTrackTrip && (
                 <button
                   type="button"
-                  onClick={() => onTrackTrip(submittedTrip.referenceNumber, submittedTrip.email)}
+                  onClick={() => onTrackTrip(submittedTrip.referenceNumber, submittedTrip.trackingToken)}
                   className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#0D1B2A] text-[#D4AF37] font-bold text-xs sm:text-sm border border-[#D4AF37]/50 hover:bg-[#1B263B] transition cursor-pointer"
                 >
                   <Compass className="w-4 h-4" />

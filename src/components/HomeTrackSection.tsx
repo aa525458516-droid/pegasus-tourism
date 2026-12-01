@@ -71,8 +71,8 @@ export const HomeTrackSection: React.FC<HomeTrackSectionProps> = ({ onTrack }) =
                   required
                   value={emailOrPhone}
                   onChange={(e) => setEmailOrPhone(e.target.value)}
-                  placeholder={t('track.contactPlaceholder', 'Booking email or phone')}
-                  className="w-full px-3.5 py-3 rounded-xl bg-white text-slate-900 text-xs sm:text-sm placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-[#D4AF37]"
+                  placeholder={t('track.contactPlaceholder', 'Secret tracking key')}
+                  className="w-full px-3.5 py-3 rounded-xl bg-white text-slate-900 font-mono text-xs sm:text-sm placeholder:font-sans placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-[#D4AF37]"
                   dir="ltr"
                 />
               </div>

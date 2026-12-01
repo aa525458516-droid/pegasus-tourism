@@ -140,6 +140,7 @@ export async function sendServerWhatsAppBookingNotification(
       },
       body: JSON.stringify({
         bookingReference: booking.bookingReference,
+        trackingToken: booking.trackingToken,
         customerName: booking.customerName,
         phone: booking.phone,
         email: booking.email,

@@ -242,10 +242,10 @@ const translations: Record<Language, Record<string, string>> = {
 
     // Home Track Section
     'home.trackTitle': 'Track Your Booking or Custom Trip',
-    'home.trackSubtitle': 'Enter your unique reference number together with your booking email or phone number to view live updates.',
+    'home.trackSubtitle': 'Enter your reference number together with the secret tracking key shown on your confirmation screen to view live updates.',
     'home.trackRefPlaceholder': 'Booking Reference (e.g. PEG-2026-XXXXX or PEG-TRIP-2026-XXXXX)',
     'home.trackBtn': 'Track Status Now',
-    'home.trackSecurityNote': 'Reference number + matching email or phone required for customer verification.',
+    'home.trackSecurityNote': 'Reference number + secret tracking key required for verified status access.',
 
     // Success Screen
     'success.title': 'Booking Request Received!',
@@ -260,13 +260,13 @@ const translations: Record<Language, Record<string, string>> = {
 
     // Tracking
     'track.title': 'Track Booking & Custom Trip Status',
-    'track.subtitle': 'Enter your reference number together with your booking email or phone number to check status or approve your custom trip quote.',
+    'track.subtitle': 'Enter your reference number together with your secret tracking key to check status or approve your custom trip quote.',
     'track.inputPlaceholder': 'Enter reference e.g. PEG-2026-ABCDEFGH',
-    'track.contactLabel': 'Booking Email or Phone Number *',
-    'track.contactPlaceholder': 'Enter email or phone used when booking',
-    'track.missingContact': 'Please enter the email address or phone number used when booking for verification.',
-    'track.verificationFailed': 'Verification failed. The email or phone number does not match this reference code.',
-    'track.verifiedBadge': 'Customer Verified',
+    'track.contactLabel': 'Secret Tracking Key *',
+    'track.contactPlaceholder': 'Paste your 64-character secret tracking key',
+    'track.missingContact': 'Please enter the secret tracking key provided when your booking was created.',
+    'track.verificationFailed': 'Verification failed. The secret tracking key does not match this reference code.',
+    'track.verifiedBadge': 'Verified Booking Access',
     'track.btn': 'Check Status',
     'track.notFound': 'No booking or custom trip found matching this reference code.',
     'track.status': 'Current Status',
@@ -578,10 +578,10 @@ const translations: Record<Language, Record<string, string>> = {
 
     // Home Track Section
     'home.trackTitle': 'Buchungs- oder Ausflugsstatus abfragen',
-    'home.trackSubtitle': 'Geben Sie Ihre Referenznummer sowie Ihre Buchungs-E-Mail oder Telefonnummer ein, um den Status zu prüfen.',
+    'home.trackSubtitle': 'Geben Sie Ihre Referenznummer zusammen mit dem geheimen Tracking-Schlüssel aus Ihrer Buchungsbestätigung ein.',
     'home.trackRefPlaceholder': 'Referenznummer (z.B. PEG-2026-XXXXX oder PEG-TRIP-2026-XXXXX)',
     'home.trackBtn': 'Jetzt Status prüfen',
-    'home.trackSecurityNote': 'Referenznummer + zugehörige E-Mail oder Telefonnummer zur Verifizierung erforderlich.',
+    'home.trackSecurityNote': 'Referenznummer + geheimer Tracking-Schlüssel zur Verifizierung erforderlich.',
 
     // Success Screen
     'success.title': 'Buchungsanfrage erfolgreich erhalten!',
@@ -596,13 +596,13 @@ const translations: Record<Language, Record<string, string>> = {
 
     // Tracking
     'track.title': 'Buchungs- und Reise-Status prüfen',
-    'track.subtitle': 'Geben Sie Ihren Buchungscode zusammen mit Ihrer E-Mail-Adresse oder Telefonnummer ein, um den Status zu prüfen.',
+    'track.subtitle': 'Geben Sie Ihren Buchungscode zusammen mit Ihrem geheimen Tracking-Schlüssel ein, um den Status zu prüfen.',
     'track.inputPlaceholder': 'Referenz eingeben z.B. PEG-2026-ABCDEFGH',
-    'track.contactLabel': 'E-Mail oder Telefonnummer der Buchung *',
-    'track.contactPlaceholder': 'Bei der Buchung verwendete E-Mail oder Telefonnummer',
-    'track.missingContact': 'Bitte geben Sie zur Verifizierung die bei der Buchung verwendete E-Mail oder Telefonnummer ein.',
-    'track.verificationFailed': 'Verifizierung fehlgeschlagen. E-Mail oder Telefonnummer stimmt nicht mit diesem Referenzcode überein.',
-    'track.verifiedBadge': 'Kunde verifiziert',
+    'track.contactLabel': 'Geheimer Tracking-Schlüssel *',
+    'track.contactPlaceholder': '64-stelligen geheimen Tracking-Schlüssel einfügen',
+    'track.missingContact': 'Bitte geben Sie Ihren bei der Buchung erhaltenen geheimen Tracking-Schlüssel ein.',
+    'track.verificationFailed': 'Verifizierung fehlgeschlagen. Der Tracking-Schlüssel stimmt nicht mit diesem Referenzcode überein.',
+    'track.verifiedBadge': 'Verifizierter Buchungszugriff',
     'track.btn': 'Status prüfen',
     'track.notFound': 'Keine Buchung oder individuelle Reise mit dieser Referenz gefunden.',
     'track.status': 'Aktueller Status',
@@ -914,10 +914,10 @@ const translations: Record<Language, Record<string, string>> = {
 
     // Home Track Section
     'home.trackTitle': 'متابعة حالة الحجز أو الرحلة المخصصة',
-    'home.trackSubtitle': 'أدخل الرقم المرجعي مع البريد الإلكتروني أو رقم الهاتف المستخدم عند الحجز للتحقق ومتابعة التحديثات.',
+    'home.trackSubtitle': 'أدخل الرقم المرجعي مع مفتاح التتبع السري الظاهر عند تأكيد الحجز لمتابعة التحديثات.',
     'home.trackRefPlaceholder': 'الرقم المرجعي (مثال: PEG-2026-XXXXX أو PEG-TRIP-2026-XXXXX)',
     'home.trackBtn': 'فحص حالة الحجز الآن',
-    'home.trackSecurityNote': 'يتطلب عرض التفاصيل الرقم المرجعي مع البريد الإلكتروني أو رقم الهاتف المطابق.',
+    'home.trackSecurityNote': 'يتطلب عرض التفاصيل الرقم المرجعي مع مفتاح التتبع السري المطابق.',
 
     // Success Screen
     'success.title': 'تم استلام طلب الحجز بنجاح!',
@@ -932,13 +932,13 @@ const translations: Record<Language, Record<string, string>> = {
 
     // Tracking
     'track.title': 'متابعة حالة الحجز والرحلات المخصصة',
-    'track.subtitle': 'أدخل الرمز المرجعي مع البريد الإلكتروني أو رقم الهاتف المستخدم عند الحجز للتحقق من الحالة أو الموافقة على العرض السعري.',
+    'track.subtitle': 'أدخل الرمز المرجعي مع مفتاح التتبع السري الخاص بالحجز للتحقق من الحالة أو الموافقة على العرض السعري.',
     'track.inputPlaceholder': 'أدخل الرمز المرجعي مثلاً PEG-2026-ABCDEFGH',
-    'track.contactLabel': 'البريد الإلكتروني أو رقم الهاتف للحجز *',
-    'track.contactPlaceholder': 'أدخل البريد الإلكتروني أو الهاتف المستخدم عند الحجز',
-    'track.missingContact': 'يرجى إدخال البريد الإلكتروني أو رقم الهاتف المستخدم عند الحجز للتحقق من الهوية.',
-    'track.verificationFailed': 'تعذر التحقق: البريد الإلكتروني أو رقم الهاتف لا يطابق هذا الرقم المرجعي.',
-    'track.verifiedBadge': 'تم التحقق من الهوية',
+    'track.contactLabel': 'مفتاح التتبع السري *',
+    'track.contactPlaceholder': 'الصق مفتاح التتبع السري المكوّن من 64 حرفاً',
+    'track.missingContact': 'يرجى إدخال مفتاح التتبع السري الخاص بالحجز للتحقق من الصلاحية.',
+    'track.verificationFailed': 'تعذر التحقق: مفتاح التتبع السري غير صحيح أو لا يطابق هذا الرقم المرجعي.',
+    'track.verifiedBadge': 'تم التحقق بالمفتاح السري',
     'track.btn': 'فحص الحالة',
     'track.notFound': 'لم يتم العثور على حجز أو رحلة تطابق هذا الرمز المرجعي.',
     'track.status': 'الحالة الحالية',
@@ -1250,10 +1250,10 @@ const translations: Record<Language, Record<string, string>> = {
 
     // Home Track Section
     'home.trackTitle': 'Отследить бронирование или индивидуальный тур',
-    'home.trackSubtitle': 'Введите номер бронирования и эл. почту или телефон, указанные при оформлении, для проверки статуса.',
+    'home.trackSubtitle': 'Введите номер бронирования и секретный ключ отслеживания, выданный при оформлении заказа.',
     'home.trackRefPlaceholder': 'Код брони (например, PEG-2026-XXXXX или PEG-TRIP-2026-XXXXX)',
     'home.trackBtn': 'Проверить статус',
-    'home.trackSecurityNote': 'Для просмотра деталей требуются код брони и совпадающий email или телефон.',
+    'home.trackSecurityNote': 'Для просмотра деталей требуются код брони и секретный ключ отслеживания.',
 
     // Success Screen
     'success.title': 'Заявка на бронирование получена!',
@@ -1268,13 +1268,13 @@ const translations: Record<Language, Record<string, string>> = {
 
     // Tracking
     'track.title': 'Отслеживание статуса бронирования и тура',
-    'track.subtitle': 'Введите номер бронирования вместе с эл. почтой или номером телефона для подтверждения и проверки статуса.',
+    'track.subtitle': 'Введите номер бронирования вместе с секретным ключом отслеживания для проверки статуса или подтверждения цены.',
     'track.inputPlaceholder': 'Введите код, например PEG-2026-ABCDEFGH',
-    'track.contactLabel': 'Эл. почта или телефон из бронирования *',
-    'track.contactPlaceholder': 'Введите email или телефон, указанные при заказе',
-    'track.missingContact': 'Для проверки укажите email или номер телефона, использованный при бронировании.',
-    'track.verificationFailed': 'Проверка не пройдена: email или телефон не совпадают с этим кодом бронирования.',
-    'track.verifiedBadge': 'Данные подтверждены',
+    'track.contactLabel': 'Секретный ключ отслеживания *',
+    'track.contactPlaceholder': 'Вставьте 64-значный секретный ключ отслеживания',
+    'track.missingContact': 'Укажите секретный ключ отслеживания, выданный при создании заказа.',
+    'track.verificationFailed': 'Проверка не пройдена: секретный ключ не совпадает с этим кодом бронирования.',
+    'track.verifiedBadge': 'Доступ подтверждён ключом',
     'track.btn': 'Проверить статус',
     'track.notFound': 'Бронирование или индивидуальный тур с таким кодом не найдены.',
     'track.status': 'Текущий статус',

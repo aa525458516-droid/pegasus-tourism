@@ -8,7 +8,14 @@
         "bookingReference": {
           "type": "string",
           "description": "Unique booking reference code e.g. PEG-12345",
-          "maxLength": 30
+          "maxLength": 40
+        },
+        "trackingToken": {
+          "type": "string",
+          "description": "256-bit cryptographically random secret tracking token (64 lowercase hex chars)",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
         },
         "customerName": {
           "type": "string",
@@ -97,16 +104,26 @@
           "description": "ISO timestamp of last update"
         }
       },
-      "required": ["bookingReference", "customerName", "phone", "email", "passengerCount", "pickupDate", "destination", "status"]
+      "required": ["bookingReference", "trackingToken", "customerName", "phone", "email", "passengerCount", "pickupDate", "destination", "status"]
     },
     "BookingPublicStatus": {
       "title": "BookingPublicStatus",
-      "description": "Sanitized status card without private customer PII for reference-based lookups",
+      "description": "Admin-only booking status summary card bound to master booking ID and tracking token",
       "type": "object",
       "properties": {
+        "bookingId": {
+          "type": "string",
+          "maxLength": 128
+        },
         "bookingReference": {
           "type": "string",
           "maxLength": 40
+        },
+        "trackingToken": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
         },
         "status": {
           "type": "string",
@@ -140,28 +157,26 @@
           "type": "string",
           "maxLength": 1000
         },
-        "verifyEmailHash": {
-          "type": "string",
-          "maxLength": 64
-        },
-        "verifyPhoneHash": {
-          "type": "string",
-          "maxLength": 64
-        },
         "updatedAt": {
           "type": "string"
         }
       },
-      "required": ["bookingReference", "status", "pickupDate", "destination", "verifyEmailHash", "verifyPhoneHash"]
+      "required": ["bookingId", "bookingReference", "trackingToken", "status", "pickupDate", "destination"]
     },
     "CustomTripRequest": {
       "title": "CustomTripRequest",
-      "description": "Confidential custom itinerary request with full PII, accessible only by admin",
+      "description": "Confidential custom itinerary request with full PII and secret tracking token, accessible only by admin",
       "type": "object",
       "properties": {
         "referenceNumber": {
           "type": "string",
           "maxLength": 40
+        },
+        "trackingToken": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
         },
         "customerName": {
           "type": "string",
@@ -209,16 +224,22 @@
           "type": "string"
         }
       },
-      "required": ["referenceNumber", "customerName", "phone", "email", "passengerCount", "startDate", "status"]
+      "required": ["referenceNumber", "trackingToken", "customerName", "phone", "email", "passengerCount", "startDate", "status"]
     },
     "CustomTripPublicStatus": {
       "title": "CustomTripPublicStatus",
-      "description": "Sanitized public status card for custom trips with zero PII and salted verification hashes",
+      "description": "Admin-only custom trip status card bound to master tracking token",
       "type": "object",
       "properties": {
         "referenceNumber": {
           "type": "string",
           "maxLength": 40
+        },
+        "trackingToken": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
         },
         "maskedCustomerName": {
           "type": "string",
@@ -247,14 +268,6 @@
           "type": "string",
           "enum": ["Pending Review", "Price Sent", "Customer Approved", "Confirmed", "Completed", "Cancelled"]
         },
-        "verifyEmailHash": {
-          "type": "string",
-          "maxLength": 64
-        },
-        "verifyPhoneHash": {
-          "type": "string",
-          "maxLength": 64
-        },
         "createdAt": {
           "type": "string"
         },
@@ -262,7 +275,7 @@
           "type": "string"
         }
       },
-      "required": ["referenceNumber", "maskedCustomerName", "startDate", "passengerCount", "pickup", "accommodation", "status", "verifyEmailHash", "verifyPhoneHash"]
+      "required": ["referenceNumber", "trackingToken", "maskedCustomerName", "startDate", "passengerCount", "pickup", "accommodation", "status"]
     },
     "Tour": {
       "title": "Tour",
@@ -443,7 +456,7 @@
       "schema": {
         "$ref": "#/entities/BookingPublicStatus"
       },
-      "description": "Public sanitized booking status card for verified reference lookups"
+      "description": "Admin-only booking status summary card"
     },
     "/customTripRequests/{requestId}": {
       "schema": {
@@ -455,7 +468,19 @@
       "schema": {
         "$ref": "#/entities/CustomTripPublicStatus"
       },
-      "description": "Public sanitized custom trip status card for verified reference lookups"
+      "description": "Admin-only custom trip status summary card"
+    },
+    "/publicTracking/{lookupId}": {
+      "schema": {
+        "type": "object"
+      },
+      "description": "Capability-addressed non-PII, hash-free tracking card keyed by 256-bit random trackingToken stored on the master booking/custom trip record"
+    },
+    "/customTripApprovals/{approvalId}": {
+      "schema": {
+        "type": "object"
+      },
+      "description": "Write-once capability-verified customer price approval submissions readable only by admin"
     },
     "/tours/{tourId}": {
       "schema": {

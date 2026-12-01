@@ -4,7 +4,6 @@ import { getBookingStatusByReference } from '../services/bookingService';
 import { getCustomTripByReference, approveCustomTripPrice } from '../services/customTripService';
 import { getCompanySettings, getWhatsAppLink, getVehicleOptions, resolveVehicleDisplayName } from '../services/settingsService';
 import { BookingPublicStatus, CustomTripPublicStatus } from '../types';
-import { verifyTrackingContact } from '../utils/trackingVerification';
 import { 
   Search, 
   ShieldCheck, 
@@ -41,12 +40,13 @@ export const TrackingPage: React.FC<TrackingPageProps> = ({
 
   const [reference, setReference] = useState(initialReference);
   const [contactInput, setContactInput] = useState(initialContact);
+  const [verifiedContact, setVerifiedContact] = useState('');
   const [loading, setLoading] = useState(false);
   const [bookingStatus, setBookingStatus] = useState<BookingPublicStatus | null>(null);
   const [customTrip, setCustomTrip] = useState<CustomTripPublicStatus | null>(null);
   const [approvingPrice, setApprovingPrice] = useState(false);
   const [priceApprovedSuccess, setPriceApprovedSuccess] = useState(false);
-  const [errorType, setErrorType] = useState<'empty' | 'missingContact' | 'verificationFailed' | 'notFound' | 'networkError' | null>(null);
+  const [errorType, setErrorType] = useState<'empty' | 'missingContact' | 'verificationFailed' | 'rateLimited' | 'approveFailed' | 'networkError' | null>(null);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -79,42 +79,25 @@ export const TrackingPage: React.FC<TrackingPageProps> = ({
     setErrorType(null);
     setBookingStatus(null);
     setCustomTrip(null);
+    setVerifiedContact('');
     setPriceApprovedSuccess(false);
 
     try {
       if (cleanRef.startsWith('PEG-TRIP-')) {
-        const trip = await getCustomTripByReference(cleanRef);
+        const trip = await getCustomTripByReference(cleanRef, cleanContact);
         if (!trip) {
-          setErrorType('notFound');
+          setErrorType('verificationFailed');
         } else {
-          const isVerified = await verifyTrackingContact(
-            cleanRef,
-            cleanContact,
-            trip.verifyEmailHash,
-            trip.verifyPhoneHash
-          );
-          if (!isVerified) {
-            setErrorType('verificationFailed');
-          } else {
-            setCustomTrip(trip);
-          }
+          setVerifiedContact(cleanContact);
+          setCustomTrip(trip);
         }
       } else {
-        const status = await getBookingStatusByReference(cleanRef);
+        const status = await getBookingStatusByReference(cleanRef, cleanContact);
         if (!status) {
-          setErrorType('notFound');
+          setErrorType('verificationFailed');
         } else {
-          const isVerified = await verifyTrackingContact(
-            cleanRef,
-            cleanContact,
-            status.verifyEmailHash,
-            status.verifyPhoneHash
-          );
-          if (!isVerified) {
-            setErrorType('verificationFailed');
-          } else {
-            setBookingStatus(status);
-          }
+          setVerifiedContact(cleanContact);
+          setBookingStatus(status);
         }
       }
     } catch (err) {
@@ -132,16 +115,32 @@ export const TrackingPage: React.FC<TrackingPageProps> = ({
 
   const handleApprovePrice = async () => {
     if (!customTrip) return;
+    const activeContact = (verifiedContact || contactInput).trim();
+    if (!activeContact) {
+      setErrorType('missingContact');
+      return;
+    }
+
     setApprovingPrice(true);
+    setErrorType(null);
     try {
-      await approveCustomTripPrice(customTrip.referenceNumber);
-      setCustomTrip({
-        ...customTrip,
-        status: 'Customer Approved',
-      });
+      await approveCustomTripPrice(
+        customTrip.referenceNumber,
+        activeContact,
+        customTrip.pricing?.finalPrice,
+        customTrip.pricing?.currency
+      );
       setPriceApprovedSuccess(true);
     } catch (err) {
-      console.error('Failed to approve price:', err);
+      const msg = err instanceof Error ? err.message : '';
+      if (msg === 'ALREADY_SUBMITTED_OR_DENIED') {
+        setPriceApprovedSuccess(true);
+      } else if (msg === 'VERIFICATION_FAILED') {
+        setErrorType('verificationFailed');
+      } else {
+        console.error('Failed to approve price:', err);
+        setErrorType('approveFailed');
+      }
     } finally {
       setApprovingPrice(false);
     }
@@ -215,15 +214,15 @@ export const TrackingPage: React.FC<TrackingPageProps> = ({
 
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
-                  {t('track.contactLabel', 'Booking Email or Phone Number *')}
+                  {t('track.contactLabel', 'Secret Tracking Key *')}
                 </label>
                 <input
                   type="text"
                   required
                   value={contactInput}
                   onChange={(e) => setContactInput(e.target.value)}
-                  placeholder={t('track.contactPlaceholder', 'Enter email or phone used when booking')}
-                  className="w-full px-4 py-3 rounded-xl border border-[#D5CDBD] text-slate-900 text-sm focus:outline-hidden focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/20"
+                  placeholder={t('track.contactPlaceholder', 'Paste your 64-character secret tracking key')}
+                  className="w-full px-4 py-3 rounded-xl border border-[#D5CDBD] text-slate-900 font-mono text-xs sm:text-sm placeholder:font-sans focus:outline-hidden focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/20"
                   dir="ltr"
                 />
               </div>
@@ -259,10 +258,48 @@ export const TrackingPage: React.FC<TrackingPageProps> = ({
                     <p className="font-semibold">{t('track.missingContact')}</p>
                   )}
                   {errorType === 'verificationFailed' && (
-                    <p className="font-semibold">{t('track.verificationFailed')}</p>
+                    <div className="space-y-1.5">
+                      <p className="font-semibold">{t('track.verificationFailed')}</p>
+                      <p className="text-xs text-rose-700">
+                        {language === 'ru'
+                          ? 'Для старых бронирований или помощи с проверкой свяжитесь с нашей поддержкой в WhatsApp:'
+                          : language === 'ar'
+                          ? 'للحجوزات السابقة أو للمساعدة الفورية، يمكنك التواصل معنا مباشرة عبر واتساب:'
+                          : language === 'de'
+                          ? 'Für ältere Buchungen oder sofortige Hilfe kontaktieren Sie uns bitte über WhatsApp:'
+                          : 'For earlier bookings or instant assistance, please contact our concierge via WhatsApp:'}{' '}
+                        <a
+                          href={getWhatsAppLink(companySettings.whatsapp, `Hello PEGASUS, assistance needed for reference ${reference || ''}`)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="underline font-bold hover:text-rose-900"
+                        >
+                          WhatsApp
+                        </a>
+                      </p>
+                    </div>
                   )}
-                  {errorType === 'notFound' && (
-                    <p className="font-semibold">{t('track.notFound')}</p>
+                  {errorType === 'rateLimited' && (
+                    <p className="font-semibold">
+                      {language === 'ru'
+                        ? 'Слишком много попыток. Пожалуйста, подождите несколько минут и повторите запрос.'
+                        : language === 'ar'
+                        ? 'عدد كبير جداً من المحاولات. يرجى الانتظار بضع دقائق ثم المحاولة مرة أخرى.'
+                        : language === 'de'
+                        ? 'Zu viele Anfragen. Bitte warten Sie einige Minuten und versuchen Sie es erneut.'
+                        : 'Too many verification attempts. Please wait a few minutes and try again.'}
+                    </p>
+                  )}
+                  {errorType === 'approveFailed' && (
+                    <p className="font-semibold">
+                      {language === 'ru'
+                        ? 'Не удалось подтвердить стоимость. Пожалуйста, обновите страницу или свяжитесь с нами.'
+                        : language === 'ar'
+                        ? 'تعذر تأكيد الموافقة على السعر حالياً. يرجى تحديث الحالة أو التواصل معنا.'
+                        : language === 'de'
+                        ? 'Preisbestätigung fehlgeschlagen. Bitte aktualisieren Sie den Status oder kontaktieren Sie uns.'
+                        : 'Unable to approve the price right now. Please refresh your tracking status or contact us.'}
+                    </p>
                   )}
                   {errorType === 'networkError' && (
                     <p className="font-semibold">
@@ -318,7 +355,9 @@ export const TrackingPage: React.FC<TrackingPageProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 text-xs">
                 <div>
                   <span className="text-slate-400 block mb-0.5">{t('booking.name')}</span>
-                  <span className="font-semibold text-slate-900 text-sm">{bookingStatus.maskedCustomerName}</span>
+                  <span className="font-semibold text-slate-900 text-sm">
+                    {bookingStatus.maskedCustomerName || t('track.verifiedBadge', 'Customer Verified')}
+                  </span>
                 </div>
 
                 <div>
@@ -432,7 +471,7 @@ export const TrackingPage: React.FC<TrackingPageProps> = ({
             </div>
 
             {/* Price Quote Banner */}
-            {customTrip.status === 'Price Sent' && Boolean(customTrip.pricing?.finalPrice) && (
+            {customTrip.status === 'Price Sent' && Boolean(customTrip.pricing?.finalPrice) && !priceApprovedSuccess && (
               <div className="p-5 rounded-2xl bg-gradient-to-r from-amber-50 to-[#FDFBF7] border-2 border-[#D4AF37] space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div>
@@ -478,7 +517,9 @@ export const TrackingPage: React.FC<TrackingPageProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 text-xs">
                 <div>
                   <span className="text-slate-400 block mb-0.5">{t('booking.name')}</span>
-                  <span className="font-semibold text-slate-900 text-sm">{customTrip.maskedCustomerName}</span>
+                  <span className="font-semibold text-slate-900 text-sm">
+                    {customTrip.maskedCustomerName || t('track.verifiedBadge', 'Customer Verified')}
+                  </span>
                 </div>
 
                 <div>

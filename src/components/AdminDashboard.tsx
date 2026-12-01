@@ -14,6 +14,7 @@ import {
   CompanySettings, 
   BookingStatus, 
   CustomTripRequest, 
+  CustomTripApprovalSubmission,
   AdminEmailRecord, 
   CompanyPolicies,
   DestinationItem,
@@ -58,6 +59,7 @@ import {
 import { AdminImageUploader } from './AdminImageUploader';
 import {
   getAllCustomTripRequests,
+  getAllCustomTripApprovals,
   updateCustomTripPricing,
   updateCustomTripStatus,
   saveCustomTripAdminPricing,
@@ -110,9 +112,10 @@ import {
 
 const AdminCustomTripCard: React.FC<{
   trip: CustomTripRequest;
+  approvalSubmission?: CustomTripApprovalSubmission;
   onUpdate: () => void;
   showFeedback: (msg: string, type?: 'success' | 'error') => void;
-}> = ({ trip, onUpdate, showFeedback }) => {
+}> = ({ trip, approvalSubmission, onUpdate, showFeedback }) => {
   const [internalCost, setInternalCost] = useState('');
   const [margin, setMargin] = useState('');
   const [finalPrice, setFinalPrice] = useState(trip.price?.toString() || '');
@@ -182,12 +185,39 @@ const AdminCustomTripCard: React.FC<{
         <span className="text-xs text-slate-500">Requested: {new Date(trip.createdAt).toLocaleDateString()}</span>
       </div>
 
+      {approvalSubmission && trip.status === 'Price Sent' && (
+        <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-300 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="font-semibold text-emerald-900">
+            Customer submitted quote approval ({approvalSubmission.approvedPrice ?? trip.pricing?.finalPrice} {approvalSubmission.currency || trip.pricing?.currency || 'EUR'}).
+          </span>
+          <button
+            type="button"
+            onClick={async () => {
+              await updateCustomTripStatus(trip.referenceNumber, 'Customer Approved', customerMessage);
+              showFeedback(`Confirmed customer approval for ${trip.referenceNumber}`, 'success');
+              onUpdate();
+            }}
+            className="px-3 py-1.5 rounded-lg bg-emerald-700 text-white font-bold hover:bg-emerald-800 transition cursor-pointer"
+          >
+            Confirm Customer Approval
+          </button>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
         <div className="space-y-1">
           <div><strong className="text-slate-500">Customer:</strong> {trip.customerName}</div>
           <div><strong className="text-slate-500">Email:</strong> {trip.email}</div>
           <div><strong className="text-slate-500">Phone:</strong> {trip.phone}</div>
           <div><strong className="text-slate-500">Country:</strong> {trip.country}</div>
+          {trip.trackingToken && (
+            <div className="pt-1">
+              <strong className="text-slate-500 block">Secret Tracking Key:</strong>
+              <span className="font-mono text-[10px] text-[#0D1B2A] break-all select-all" dir="ltr">
+                {trip.trackingToken}
+              </span>
+            </div>
+          )}
         </div>
 
         <div className="space-y-1">
@@ -440,6 +470,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onClose }) => {
   const [tours, setTours] = useState<Tour[]>([]);
   const [messages, setMessages] = useState<ContactMessage[]>([]);
   const [customTrips, setCustomTrips] = useState<CustomTripRequest[]>([]);
+  const [customTripApprovals, setCustomTripApprovals] = useState<Record<string, CustomTripApprovalSubmission>>({});
   const [adminEmailsList, setAdminEmailsList] = useState<AdminEmailRecord[]>([]);
   const [companySettings, setCompanySettings] = useState<CompanySettings>(getCompanySettings());
 
@@ -603,8 +634,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onClose }) => {
     syncLegacyDestinationPricesToFirestore().catch(() => {});
 
     const refreshCustomTrips = () => {
-      getAllCustomTripRequests().then((trips) => {
+      Promise.all([getAllCustomTripRequests(), getAllCustomTripApprovals()]).then(([trips, approvals]) => {
         setCustomTrips(trips);
+        setCustomTripApprovals(approvals);
         if (previousCustomTripsCountRef.current !== -1 && trips.length > previousCustomTripsCountRef.current) {
           playBookingChime();
           const newestTrip = trips[0];
@@ -1290,7 +1322,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onClose }) => {
                 <p className="text-xs text-slate-500">Internal cost and margin are stored confidentially in /customTripAdminPricing. Only final price is quoted to customer.</p>
               </div>
               <button
-                onClick={() => getAllCustomTripRequests().then(setCustomTrips)}
+                onClick={() => Promise.all([getAllCustomTripRequests(), getAllCustomTripApprovals()]).then(([trips, approvals]) => {
+                  setCustomTrips(trips);
+                  setCustomTripApprovals(approvals);
+                })}
                 className="px-3 py-1.5 rounded-lg bg-[#0D1B2A] text-[#D4AF37] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
@@ -1308,9 +1343,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onClose }) => {
                   <AdminCustomTripCard
                     key={trip.id || trip.referenceNumber}
                     trip={trip}
+                    approvalSubmission={customTripApprovals[trip.referenceNumber]}
                     onUpdate={async () => {
-                      const updated = await getAllCustomTripRequests();
+                      const [updated, approvals] = await Promise.all([
+                        getAllCustomTripRequests(),
+                        getAllCustomTripApprovals(),
+                      ]);
                       setCustomTrips(updated);
+                      setCustomTripApprovals(approvals);
                     }}
                     showFeedback={showFeedback}
                   />
@@ -2931,6 +2971,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onClose }) => {
               )}
               {selectedBookingDetails.tourTitle && (
                 <div><strong className="text-slate-500">Tour:</strong> {selectedBookingDetails.tourTitle}</div>
+              )}
+              {selectedBookingDetails.trackingToken && (
+                <div className="sm:col-span-2 pt-1 border-t border-[#EAE4D9]">
+                  <strong className="text-slate-500 block">Secret Tracking Key:</strong>
+                  <span className="font-mono text-[11px] text-[#0D1B2A] break-all select-all" dir="ltr">
+                    {selectedBookingDetails.trackingToken}
+                  </span>
+                </div>
               )}
             </div>
 

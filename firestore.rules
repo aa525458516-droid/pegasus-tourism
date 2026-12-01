@@ -12,6 +12,10 @@ service cloud.firestore {
       return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidHex64Id(id) {
+      return id is string && id.size() == 64 && id.matches('^[a-f0-9]{64}$');
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -28,7 +32,7 @@ service cloud.firestore {
     // Requires authenticated user with email_verified == true
     // Matches primary bootstrap owner email, or an email in /adminEmails, or UID in /admins
     function isAdmin() {
-      return isSignedIn() 
+      return isSignedIn()
         && request.auth.token.email_verified == true
         && (
           (request.auth.token.email != null && request.auth.token.email.lower() == 'aa525458516@gmail.com')
@@ -38,9 +42,13 @@ service cloud.firestore {
     }
 
     function isValidBookingCreate(data) {
-      return data.keys().hasAll(['bookingReference', 'customerName', 'phone', 'email', 'passengerCount', 'pickupDate', 'destination', 'status'])
+      return data.keys().hasAll([
+          'bookingReference', 'trackingToken', 'customerName', 'phone', 'email',
+          'passengerCount', 'pickupDate', 'destination', 'status'
+        ])
         && data.status == 'Pending'
-        && data.bookingReference is string && data.bookingReference.size() <= 40
+        && data.bookingReference is string && data.bookingReference.size() > 0 && data.bookingReference.size() <= 40 && isValidId(data.bookingReference)
+        && isValidHex64Id(data.trackingToken)
         && data.customerName is string && data.customerName.size() > 1 && data.customerName.size() <= 100
         && data.phone is string && data.phone.size() >= 5 && data.phone.size() <= 50
         && data.email is string && data.email.size() >= 5 && data.email.size() <= 100
@@ -48,27 +56,58 @@ service cloud.firestore {
         && (!('vehicleType' in data) || (data.vehicleType is string && data.vehicleType.size() <= 60))
         && (('vehicleType' in data && data.vehicleType == 'toyota_hiace' && data.passengerCount <= 8) || data.passengerCount <= 4)
         && data.pickupDate is string && data.pickupDate.size() <= 30
-        && data.destination is string && data.destination.size() <= 200;
+        && data.destination is string && data.destination.size() <= 200
+        && !('internalCost' in data)
+        && !('margin' in data);
     }
 
     function isValidPublicStatusCreate(data) {
-      return data.keys().hasAll(['bookingReference', 'status', 'pickupDate', 'destination', 'verifyEmailHash', 'verifyPhoneHash'])
+      return data.keys().hasAll([
+          'bookingId', 'bookingReference', 'trackingToken', 'status', 'maskedCustomerName', 'pickupDate',
+          'pickupTime', 'origin', 'destination', 'vehicleType', 'serviceType',
+          'passengerCount', 'customerMessage', 'updatedAt', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'bookingId', 'bookingReference', 'trackingToken', 'status', 'maskedCustomerName', 'pickupDate',
+          'pickupTime', 'origin', 'destination', 'vehicleType', 'serviceType',
+          'passengerCount', 'customerMessage', 'updatedAt', 'createdAt',
+          'vehicleName', 'quotedPrice', 'priceCurrency', 'priceStatus',
+          'tripType', 'pickupLocation', 'destinationLocation', 'tourTitle'
+        ])
+        && isValidId(data.bookingId)
+        && isValidHex64Id(data.trackingToken)
         && data.status == 'Pending'
-        && data.bookingReference is string && data.bookingReference.size() <= 40
-        && data.verifyEmailHash is string && data.verifyEmailHash.size() == 64 && data.verifyEmailHash.matches('^[a-f0-9]{64}$')
-        && data.verifyPhoneHash is string && data.verifyPhoneHash.size() == 64 && data.verifyPhoneHash.matches('^[a-f0-9]{64}$')
-        && (!('customerName' in data))
-        && (!('phone' in data))
-        && (!('email' in data))
-        && (!('emailHash' in data))
-        && (!('phoneHash' in data))
-        && (!('adminNotes' in data));
+        && data.bookingReference is string && data.bookingReference.size() > 0 && data.bookingReference.size() <= 40 && isValidId(data.bookingReference)
+        && data.maskedCustomerName is string && data.maskedCustomerName.size() >= 1 && data.maskedCustomerName.size() <= 100
+        && data.pickupDate is string && data.pickupDate.size() <= 30
+        && data.pickupTime is string && data.pickupTime.size() <= 30
+        && data.origin is string && data.origin.size() <= 200
+        && data.destination is string && data.destination.size() <= 200
+        && data.vehicleType is string && data.vehicleType.size() <= 60
+        && data.serviceType is string && data.serviceType.size() <= 40
+        && data.passengerCount is int && data.passengerCount >= 1
+        && ((data.vehicleType == 'toyota_hiace' && data.passengerCount <= 8) || data.passengerCount <= 4)
+        && data.customerMessage is string && data.customerMessage.size() == 0
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() <= 40
+        && (!('vehicleName' in data) || (data.vehicleName is string && data.vehicleName.size() <= 100))
+        && (!('quotedPrice' in data) || (data.quotedPrice is number && data.quotedPrice >= 0))
+        && (!('priceCurrency' in data) || (data.priceCurrency is string && data.priceCurrency.size() <= 10))
+        && (!('priceStatus' in data) || (data.priceStatus is string && data.priceStatus.size() <= 30))
+        && (!('tripType' in data) || (data.tripType is string && data.tripType.size() <= 30))
+        && (!('tourTitle' in data) || (data.tourTitle is string && data.tourTitle.size() <= 200))
+        && (!('pickupLocation' in data) || (data.pickupLocation is map && data.pickupLocation.keys().hasOnly(['name', 'address', 'latitude', 'longitude'])))
+        && (!('destinationLocation' in data) || (data.destinationLocation is map && data.destinationLocation.keys().hasOnly(['name', 'address', 'latitude', 'longitude'])));
     }
 
     function isValidCustomTripCreate(data) {
-      return data.keys().hasAll(['referenceNumber', 'customerName', 'phone', 'email', 'passengerCount', 'startDate', 'status'])
+      return data.keys().hasAll([
+          'referenceNumber', 'trackingToken', 'customerName', 'phone', 'email',
+          'passengerCount', 'startDate', 'status'
+        ])
         && data.status == 'Pending Review'
-        && data.referenceNumber is string && data.referenceNumber.size() <= 40
+        && data.referenceNumber is string && data.referenceNumber.size() > 0 && data.referenceNumber.size() <= 40 && isValidId(data.referenceNumber)
+        && isValidHex64Id(data.trackingToken)
         && data.customerName is string && data.customerName.size() > 1 && data.customerName.size() <= 100
         && data.phone is string && data.phone.size() >= 5 && data.phone.size() <= 50
         && data.email is string && data.email.size() >= 5 && data.email.size() <= 100
@@ -77,22 +116,135 @@ service cloud.firestore {
     }
 
     function isValidCustomTripStatusCreate(data) {
-      return data.keys().hasAll(['referenceNumber', 'maskedCustomerName', 'startDate', 'passengerCount', 'pickup', 'accommodation', 'status', 'verifyEmailHash', 'verifyPhoneHash'])
+      return data.keys().hasAll([
+          'referenceNumber', 'trackingToken', 'maskedCustomerName', 'startDate', 'endDate',
+          'passengerCount', 'pickup', 'accommodation', 'destination',
+          'experiences', 'pricing', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'referenceNumber', 'trackingToken', 'maskedCustomerName', 'startDate', 'endDate',
+          'passengerCount', 'pickup', 'accommodation', 'destination',
+          'experiences', 'pricing', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidHex64Id(data.trackingToken)
         && data.status == 'Pending Review'
-        && data.referenceNumber is string && data.referenceNumber.size() <= 40
+        && data.referenceNumber is string && data.referenceNumber.size() > 0 && data.referenceNumber.size() <= 40 && isValidId(data.referenceNumber)
         && data.maskedCustomerName is string && data.maskedCustomerName.size() >= 1 && data.maskedCustomerName.size() <= 100
+        && data.startDate is string && data.startDate.size() <= 30
+        && data.endDate is string && data.endDate.size() <= 30
         && data.passengerCount is int && data.passengerCount >= 1 && data.passengerCount <= 4
-        && data.verifyEmailHash is string && data.verifyEmailHash.size() == 64 && data.verifyEmailHash.matches('^[a-f0-9]{64}$')
-        && data.verifyPhoneHash is string && data.verifyPhoneHash.size() == 64 && data.verifyPhoneHash.matches('^[a-f0-9]{64}$')
-        && (!('customerName' in data))
-        && (!('phone' in data))
-        && (!('email' in data))
-        && (!('country' in data))
-        && (!('specialRequests' in data))
-        && (!('emailHash' in data))
-        && (!('phoneHash' in data))
-        && (!('adminNotes' in data))
-        && (!('pricing' in data) || (!('internalCost' in data.pricing) && !('margin' in data.pricing)));
+        && data.pickup is string && data.pickup.size() <= 200
+        && data.accommodation is string && data.accommodation.size() <= 200
+        && data.destination is string && data.destination.size() <= 200
+        && data.experiences is list && data.experiences.size() <= 30
+        && data.pricing is map && data.pricing.keys().hasOnly(['currency'])
+        && data.pricing.currency is string && data.pricing.currency.size() <= 10
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    // Strictly non-PII, hash-free, token-free capability tracking document validation
+    function hasNoForbiddenPublicTrackingFields(data) {
+      return !('customerName' in data)
+        && !('maskedCustomerName' in data)
+        && !('email' in data)
+        && !('phone' in data)
+        && !('nationality' in data)
+        && !('country' in data)
+        && !('specialRequests' in data)
+        && !('notes' in data)
+        && !('adminNotes' in data)
+        && !('flightNumber' in data)
+        && !('airline' in data)
+        && !('emailHash' in data)
+        && !('phoneHash' in data)
+        && !('verifyEmailHash' in data)
+        && !('verifyPhoneHash' in data)
+        && !('trackingToken' in data)
+        && !('internalCost' in data)
+        && !('margin' in data);
+    }
+
+    function isValidPublicTrackingBookingDoc(data, isClientCreate) {
+      return data.kind == 'booking'
+        && (isClientCreate
+          ? (data.status == 'Pending' && data.customerMessage.size() == 0)
+          : (data.status in ['Pending', 'Confirmed', 'Completed', 'Cancelled'] && data.customerMessage.size() <= 1000))
+        && data.keys().hasAll([
+          'kind', 'reference', 'bookingReference', 'bookingDocId', 'status', 'pickupDate',
+          'pickupTime', 'origin', 'destination', 'vehicleType', 'serviceType',
+          'passengerCount', 'customerMessage', 'updatedAt', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'kind', 'reference', 'bookingReference', 'bookingDocId', 'status', 'pickupDate',
+          'pickupTime', 'origin', 'destination', 'vehicleType', 'serviceType',
+          'passengerCount', 'customerMessage', 'updatedAt', 'createdAt',
+          'vehicleName', 'quotedPrice', 'priceCurrency', 'priceStatus',
+          'tripType', 'pickupLocation', 'destinationLocation', 'tourTitle'
+        ])
+        && isValidId(data.bookingDocId)
+        && data.reference is string && data.reference.size() > 0 && data.reference.size() <= 40 && isValidId(data.reference)
+        && data.bookingReference == data.reference
+        && data.pickupDate is string && data.pickupDate.size() <= 30
+        && data.pickupTime is string && data.pickupTime.size() <= 30
+        && data.origin is string && data.origin.size() <= 200
+        && data.destination is string && data.destination.size() <= 200
+        && data.vehicleType is string && data.vehicleType.size() <= 60
+        && data.serviceType is string && data.serviceType.size() <= 40
+        && data.passengerCount is int && data.passengerCount >= 1
+        && ((data.vehicleType == 'toyota_hiace' && data.passengerCount <= 8) || data.passengerCount <= 4)
+        && data.customerMessage is string
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() <= 40
+        && (!('vehicleName' in data) || (data.vehicleName is string && data.vehicleName.size() <= 100))
+        && (!('quotedPrice' in data) || (data.quotedPrice is number && data.quotedPrice >= 0))
+        && (!('priceCurrency' in data) || (data.priceCurrency is string && data.priceCurrency.size() <= 10))
+        && (!('priceStatus' in data) || (data.priceStatus is string && data.priceStatus.size() <= 30))
+        && (!('tripType' in data) || (data.tripType is string && data.tripType.size() <= 30))
+        && (!('tourTitle' in data) || (data.tourTitle is string && data.tourTitle.size() <= 200))
+        && (!('pickupLocation' in data) || (data.pickupLocation is map && data.pickupLocation.keys().hasOnly(['name', 'address', 'latitude', 'longitude'])))
+        && (!('destinationLocation' in data) || (data.destinationLocation is map && data.destinationLocation.keys().hasOnly(['name', 'address', 'latitude', 'longitude'])));
+    }
+
+    function isValidPublicTrackingCustomTripDoc(data, isClientCreate) {
+      return data.kind == 'custom_trip'
+        && (isClientCreate
+          ? (data.status == 'Pending Review')
+          : (data.status in ['Pending', 'Pending Review', 'Price Sent', 'Price Approved', 'Customer Approved', 'Confirmed', 'Completed', 'Cancelled']))
+        && data.keys().hasAll([
+          'kind', 'reference', 'referenceNumber', 'startDate', 'endDate',
+          'passengerCount', 'pickup', 'accommodation', 'destination',
+          'experiences', 'pricing', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'kind', 'reference', 'referenceNumber', 'startDate', 'endDate',
+          'passengerCount', 'pickup', 'accommodation', 'destination',
+          'experiences', 'pricing', 'status', 'createdAt', 'updatedAt', 'customerMessage'
+        ])
+        && data.reference is string && data.reference.size() > 0 && data.reference.size() <= 40 && isValidId(data.reference)
+        && data.referenceNumber == data.reference
+        && data.startDate is string && data.startDate.size() <= 30
+        && data.endDate is string && data.endDate.size() <= 30
+        && data.passengerCount is int && data.passengerCount >= 1 && data.passengerCount <= 4
+        && data.pickup is string && data.pickup.size() <= 200
+        && data.accommodation is string && data.accommodation.size() <= 200
+        && data.destination is string && data.destination.size() <= 200
+        && data.experiences is list && data.experiences.size() <= 30
+        && data.pricing is map && (isClientCreate ? data.pricing.keys().hasOnly(['currency']) : data.pricing.keys().hasOnly(['currency', 'finalPrice']))
+        && data.pricing.currency is string && data.pricing.currency.size() <= 10
+        && (!('finalPrice' in data.pricing) || (data.pricing.finalPrice is number && data.pricing.finalPrice >= 0))
+        && (!('customerMessage' in data) || (data.customerMessage is string && data.customerMessage.size() <= 1000))
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidCustomTripApprovalCreate(data) {
+      return data.keys().hasAll(['referenceNumber', 'createdAt'])
+        && data.keys().hasOnly(['referenceNumber', 'approvedPrice', 'currency', 'createdAt'])
+        && data.referenceNumber is string && data.referenceNumber.size() > 0 && data.referenceNumber.size() <= 40 && isValidId(data.referenceNumber)
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && (!('approvedPrice' in data) || (data.approvedPrice is number && data.approvedPrice >= 0))
+        && (!('currency' in data) || (data.currency is string && data.currency.size() <= 10));
     }
 
     function isValidMessageCreate(data) {
@@ -101,6 +253,24 @@ service cloud.firestore {
         && data.name is string && data.name.size() > 1 && data.name.size() <= 100
         && data.email is string && data.email.size() >= 5 && data.email.size() <= 100
         && data.message is string && data.message.size() > 1 && data.message.size() <= 2000;
+    }
+
+    // Strict field allowlist for public settings docs (never expose admin/secret fields)
+    function isPublicSettingSafe(settingId, data) {
+      return (
+        settingId == 'company'
+        && data.keys().hasOnly([
+          'companyName', 'phone', 'whatsapp', 'email', 'address',
+          'emergencyPhone', 'officeHours', 'licenseNumber',
+          'socialMedia', 'policies', 'updatedAt'
+        ])
+      ) || (
+        settingId == 'vehicles'
+        && data.keys().hasOnly(['options', 'updatedAt'])
+      ) || (
+        settingId == 'transferPricing'
+        && data.keys().hasOnly(['rules', 'updatedAt'])
+      );
     }
 
     // Admins collections: strictly accessible by verified administrators only
@@ -112,68 +282,186 @@ service cloud.firestore {
       allow read, write: if isAdmin();
     }
 
-    // Confidential Master Bookings
-    // Public CANNOT read or list documents.
-    // Only verified administrators have access.
+    // Confidential Master Bookings (Admin only for reads/updates/deletes)
+    // Creation MUST atomically create matching /bookingStatus/{ref} and /publicTracking/{trackingToken}.
+    // trackingToken is immutable once set.
     match /bookings/{bookingId} {
       allow get: if isValidId(bookingId) && isAdmin();
       allow list: if isAdmin();
-      allow create: if isValidId(bookingId) && isValidBookingCreate(incoming());
-      allow update: if isValidId(bookingId) && isAdmin();
+      allow create: if isValidId(bookingId)
+        && (!('id' in incoming()) || incoming().id == bookingId)
+        && isValidBookingCreate(incoming())
+        && !exists(/databases/$(database)/documents/bookingStatus/$(incoming().bookingReference))
+        && existsAfter(/databases/$(database)/documents/bookingStatus/$(incoming().bookingReference))
+        && getAfter(/databases/$(database)/documents/bookingStatus/$(incoming().bookingReference)).data.bookingId == bookingId
+        && getAfter(/databases/$(database)/documents/bookingStatus/$(incoming().bookingReference)).data.trackingToken == incoming().trackingToken
+        && existsAfter(/databases/$(database)/documents/publicTracking/$(incoming().trackingToken))
+        && getAfter(/databases/$(database)/documents/publicTracking/$(incoming().trackingToken)).data.kind == 'booking'
+        && getAfter(/databases/$(database)/documents/publicTracking/$(incoming().trackingToken)).data.bookingDocId == bookingId
+        && getAfter(/databases/$(database)/documents/publicTracking/$(incoming().trackingToken)).data.reference == incoming().bookingReference;
+      allow update: if isValidId(bookingId)
+        && isAdmin()
+        && (!('trackingToken' in existing()) || incoming().trackingToken == existing().trackingToken);
       allow delete: if isValidId(bookingId) && isAdmin();
     }
 
-    // Sanitized Public Booking Status Card
-    // Individual customers can ONLY get their own document by ID (= unguessable bookingReference)
-    // and client UI enforces matching salted SHA-256 email/phone verification.
-    // Listing/scraping is blocked for non-admins.
+    // Admin-Only Booking Status Card
+    // Clients CANNOT read, list, update, or delete bookingStatus/{refId}.
     match /bookingStatus/{refId} {
-      allow get: if isValidId(refId);
+      allow get: if isValidId(refId) && isAdmin();
       allow list: if isAdmin();
-      allow create: if isValidId(refId) && isValidPublicStatusCreate(incoming());
-      allow update: if isValidId(refId) && isAdmin();
+      allow create: if isValidId(refId)
+        && incoming().bookingReference == refId
+        && (
+          isAdmin()
+          || (
+            isValidPublicStatusCreate(incoming())
+            && existsAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId))
+            && getAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.bookingReference == refId
+            && getAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.trackingToken == incoming().trackingToken
+          )
+        );
+      allow update: if isValidId(refId)
+        && isAdmin()
+        && (!('trackingToken' in existing()) || incoming().trackingToken == existing().trackingToken);
       allow delete: if isValidId(refId) && isAdmin();
     }
 
-    // Confidential Custom Trip Requests (Admin only for reads)
-    // Public CANNOT read or list documents containing customer PII.
+    // Confidential Custom Trip Requests (Admin only for reads/updates/deletes)
+    // Creation MUST atomically create matching /customTripStatus/{ref} and /publicTracking/{trackingToken}.
+    // trackingToken is immutable once set.
     match /customTripRequests/{requestId} {
       allow get: if isValidId(requestId) && isAdmin();
       allow list: if isAdmin();
-      allow create: if isValidId(requestId) && isValidCustomTripCreate(incoming());
-      allow update: if isValidId(requestId) && (
-        isAdmin() ||
-        (resource.data.status == 'Price Sent' && incoming().status == 'Customer Approved' && incoming().diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']))
-      );
+      allow create: if isValidId(requestId)
+        && (!('id' in incoming()) || incoming().id == requestId)
+        && incoming().referenceNumber == requestId
+        && isValidCustomTripCreate(incoming())
+        && !exists(/databases/$(database)/documents/customTripStatus/$(requestId))
+        && existsAfter(/databases/$(database)/documents/customTripStatus/$(requestId))
+        && getAfter(/databases/$(database)/documents/customTripStatus/$(requestId)).data.trackingToken == incoming().trackingToken
+        && existsAfter(/databases/$(database)/documents/publicTracking/$(incoming().trackingToken))
+        && getAfter(/databases/$(database)/documents/publicTracking/$(incoming().trackingToken)).data.kind == 'custom_trip'
+        && getAfter(/databases/$(database)/documents/publicTracking/$(incoming().trackingToken)).data.reference == requestId;
+      allow update: if isValidId(requestId)
+        && isAdmin()
+        && (!('trackingToken' in existing()) || incoming().trackingToken == existing().trackingToken);
       allow delete: if isValidId(requestId) && isAdmin();
     }
 
-    // Sanitized Public Custom Trip Status Card
-    // Zero PII (maskedCustomerName only), verified on lookup via salted SHA-256 hashes.
+    // Admin-Only Custom Trip Status Card
+    // Clients CANNOT read, list, or mutate customTripStatus/{refId}.
     match /customTripStatus/{refId} {
-      allow get: if isValidId(refId);
+      allow get: if isValidId(refId) && isAdmin();
       allow list: if isAdmin();
-      allow create: if isValidId(refId) && isValidCustomTripStatusCreate(incoming());
-      allow update: if isValidId(refId) && (
-        isAdmin() ||
-        (resource.data.status == 'Price Sent' && incoming().status == 'Customer Approved' && incoming().diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']))
-      );
+      allow create: if isValidId(refId)
+        && incoming().referenceNumber == refId
+        && (
+          isAdmin()
+          || (
+            isValidCustomTripStatusCreate(incoming())
+            && existsAfter(/databases/$(database)/documents/customTripRequests/$(refId))
+            && getAfter(/databases/$(database)/documents/customTripRequests/$(refId)).data.trackingToken == incoming().trackingToken
+          )
+        );
+      allow update: if isValidId(refId)
+        && isAdmin()
+        && (!('trackingToken' in existing()) || incoming().trackingToken == existing().trackingToken);
       allow delete: if isValidId(refId) && isAdmin();
     }
 
+    // Capability-Addressed Strictly Non-PII Tracking Cards
+    // Document ID MUST equal the 256-bit cryptographically random trackingToken stored in the master record.
+    // Non-admins CANNOT create publicTracking for any already-existing booking or custom trip,
+    // and CANNOT list, update, or delete any tracking card.
+    match /publicTracking/{lookupId} {
+      allow get: if isValidHex64Id(lookupId);
+      allow list: if isAdmin();
+      allow create: if isValidHex64Id(lookupId)
+        && hasNoForbiddenPublicTrackingFields(incoming())
+        && (
+          (
+            isAdmin()
+            && (
+              (
+                isValidPublicTrackingBookingDoc(incoming(), false)
+                && exists(/databases/$(database)/documents/bookings/$(incoming().bookingDocId))
+                && get(/databases/$(database)/documents/bookings/$(incoming().bookingDocId)).data.trackingToken == lookupId
+                && get(/databases/$(database)/documents/bookings/$(incoming().bookingDocId)).data.bookingReference == incoming().reference
+              ) || (
+                isValidPublicTrackingCustomTripDoc(incoming(), false)
+                && exists(/databases/$(database)/documents/customTripRequests/$(incoming().reference))
+                && get(/databases/$(database)/documents/customTripRequests/$(incoming().reference)).data.trackingToken == lookupId
+              )
+            )
+          ) || (
+            (
+              isValidPublicTrackingBookingDoc(incoming(), true)
+              && !exists(/databases/$(database)/documents/bookings/$(incoming().bookingDocId))
+              && !exists(/databases/$(database)/documents/bookingStatus/$(incoming().reference))
+              && existsAfter(/databases/$(database)/documents/bookings/$(incoming().bookingDocId))
+              && getAfter(/databases/$(database)/documents/bookings/$(incoming().bookingDocId)).data.trackingToken == lookupId
+              && getAfter(/databases/$(database)/documents/bookings/$(incoming().bookingDocId)).data.bookingReference == incoming().reference
+              && getAfter(/databases/$(database)/documents/bookings/$(incoming().bookingDocId)).data.status == 'Pending'
+              && getAfter(/databases/$(database)/documents/bookings/$(incoming().bookingDocId)).data.pickupDate == incoming().pickupDate
+              && getAfter(/databases/$(database)/documents/bookings/$(incoming().bookingDocId)).data.origin == incoming().origin
+              && getAfter(/databases/$(database)/documents/bookings/$(incoming().bookingDocId)).data.destination == incoming().destination
+              && getAfter(/databases/$(database)/documents/bookings/$(incoming().bookingDocId)).data.passengerCount == incoming().passengerCount
+              && existsAfter(/databases/$(database)/documents/bookingStatus/$(incoming().reference))
+            ) || (
+              isValidPublicTrackingCustomTripDoc(incoming(), true)
+              && !exists(/databases/$(database)/documents/customTripRequests/$(incoming().reference))
+              && !exists(/databases/$(database)/documents/customTripStatus/$(incoming().reference))
+              && existsAfter(/databases/$(database)/documents/customTripRequests/$(incoming().reference))
+              && getAfter(/databases/$(database)/documents/customTripRequests/$(incoming().reference)).data.trackingToken == lookupId
+              && getAfter(/databases/$(database)/documents/customTripRequests/$(incoming().reference)).data.status == 'Pending Review'
+              && getAfter(/databases/$(database)/documents/customTripRequests/$(incoming().reference)).data.startDate == incoming().startDate
+              && getAfter(/databases/$(database)/documents/customTripRequests/$(incoming().reference)).data.pickup == incoming().pickup
+              && getAfter(/databases/$(database)/documents/customTripRequests/$(incoming().reference)).data.accommodation == incoming().accommodation
+              && getAfter(/databases/$(database)/documents/customTripRequests/$(incoming().reference)).data.passengerCount == incoming().passengerCount
+              && existsAfter(/databases/$(database)/documents/customTripStatus/$(incoming().reference))
+            )
+          )
+        );
+      allow update: if isValidHex64Id(lookupId)
+        && isAdmin()
+        && hasNoForbiddenPublicTrackingFields(incoming())
+        && incoming().kind == existing().kind
+        && incoming().reference == existing().reference
+        && (
+          isValidPublicTrackingBookingDoc(incoming(), false)
+          || isValidPublicTrackingCustomTripDoc(incoming(), false)
+        );
+      allow delete: if isValidHex64Id(lookupId) && isAdmin();
+    }
+
+    // Write-Once Capability-Verified Custom Trip Quote Approval Submissions
+    // Verified against BOTH /publicTracking/{approvalId} AND master /customTripRequests/{ref}.trackingToken.
+    match /customTripApprovals/{approvalId} {
+      allow get, list, update, delete: if isAdmin();
+      allow create: if isValidHex64Id(approvalId)
+        && isValidCustomTripApprovalCreate(incoming())
+        && exists(/databases/$(database)/documents/publicTracking/$(approvalId))
+        && get(/databases/$(database)/documents/publicTracking/$(approvalId)).data.kind == 'custom_trip'
+        && get(/databases/$(database)/documents/publicTracking/$(approvalId)).data.reference == incoming().referenceNumber
+        && get(/databases/$(database)/documents/publicTracking/$(approvalId)).data.status == 'Price Sent'
+        && exists(/databases/$(database)/documents/customTripRequests/$(incoming().referenceNumber))
+        && get(/databases/$(database)/documents/customTripRequests/$(incoming().referenceNumber)).data.trackingToken == approvalId
+        && get(/databases/$(database)/documents/customTripRequests/$(incoming().referenceNumber)).data.status == 'Price Sent';
+    }
+
     // Admin-Only Pricing for Custom Trips
-    // Strictly forbidden for public access.
     match /customTripAdminPricing/{refId} {
       allow read, write: if isValidId(refId) && isAdmin();
     }
 
-    // Tours Catalog
+    // Tours Catalog (Public Read-Only catalog)
     match /tours/{tourId} {
       allow get, list: if true;
       allow create, update, delete: if isValidId(tourId) && isAdmin();
     }
 
-    // Tourist Destinations & Landmarks
+    // Tourist Destinations & Landmarks (Public Read-Only catalog)
     match /destinations/{destId} {
       allow get, list: if true;
       allow create, update, delete: if isValidId(destId) && isAdmin();
@@ -185,10 +473,15 @@ service cloud.firestore {
       allow get, list, update, delete: if isValidId(messageId) && isAdmin();
     }
 
-    // Company Settings & Policies
+    // Company Settings, Fleet & Public Transfer Pricing (Strictly allowlisted docs & fields)
     match /settings/{settingId} {
-      allow read: if true;
-      allow write: if isValidId(settingId) && isAdmin();
+      allow get: if isAdmin() || (
+        settingId in ['company', 'vehicles', 'transferPricing']
+        && (resource == null || isPublicSettingSafe(settingId, resource.data))
+      );
+      allow list: if isAdmin();
+      allow create, update: if isValidId(settingId) && isAdmin() && isPublicSettingSafe(settingId, incoming());
+      allow delete: if isValidId(settingId) && isAdmin();
     }
   }
 }

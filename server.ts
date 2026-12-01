@@ -63,9 +63,11 @@ async function startServer() {
   app.use('/api', (err: unknown, _req: Request, res: Response, next: NextFunction) => {
     if (err instanceof SyntaxError && 'status' in err && (err as { status?: number }).status === 400) {
       res.status(400).json({
+        ok: false,
         sent: false,
         status: 'INVALID_PAYLOAD',
         message: 'Malformed JSON body.',
+        error: 'Malformed JSON body.',
       });
       return;
     }

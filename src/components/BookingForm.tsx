@@ -208,6 +208,7 @@ export const BookingForm: React.FC<BookingFormProps> = ({
   const [loading, setLoading] = useState(false);
   const [submittedBooking, setSubmittedBooking] = useState<Booking | null>(null);
   const [copied, setCopied] = useState(false);
+  const [copiedToken, setCopiedToken] = useState(false);
 
   const clearError = (field: string) => {
     if (errors[field]) {
@@ -439,6 +440,14 @@ export const BookingForm: React.FC<BookingFormProps> = ({
     }
   };
 
+  const handleCopyTrackingToken = () => {
+    if (submittedBooking?.trackingToken) {
+      navigator.clipboard.writeText(submittedBooking.trackingToken);
+      setCopiedToken(true);
+      setTimeout(() => setCopiedToken(false), 2500);
+    }
+  };
+
   const handleBookAnother = () => {
     setSubmittedBooking(null);
     setCurrentStep(1);
@@ -525,6 +534,42 @@ export const BookingForm: React.FC<BookingFormProps> = ({
             </span>
           </div>
 
+          {submittedBooking.trackingToken && (
+            <div className="mb-4 p-3 rounded-lg bg-white border border-[#D4AF37]/50">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                <span className="text-[11px] uppercase text-slate-500 font-bold">
+                  {language === 'ru'
+                    ? 'Секретный ключ отслеживания (сохраните его)'
+                    : language === 'ar'
+                    ? 'مفتاح التتبع السري (يرجى حفظه لمتابعة الحجز)'
+                    : language === 'de'
+                    ? 'Geheimer Tracking-Schlüssel (bitte speichern)'
+                    : 'Secret Tracking Key (save for status tracking)'}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleCopyTrackingToken}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#D4AF37] bg-[#FBF9F5] hover:bg-[#F3EEE4] text-[#0D1B2A] text-[11px] font-semibold transition cursor-pointer"
+                >
+                  {copiedToken ? (
+                    <>
+                      <Check className="w-3 h-3 text-emerald-600" />
+                      <span className="text-emerald-700 font-bold">{t('booking.copied')}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3 h-3 text-[#D4AF37]" />
+                      <span>{language === 'ar' ? 'نسخ المفتاح' : language === 'de' ? 'Schlüssel kopieren' : language === 'ru' ? 'Копировать ключ' : 'Copy Key'}</span>
+                    </>
+                  )}
+                </button>
+              </div>
+              <p className="font-mono text-[11px] text-[#0D1B2A] break-all select-all" dir="ltr">
+                {submittedBooking.trackingToken}
+              </p>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs text-slate-700">
             <div>
               <span className="text-slate-400">{t('booking.name')}:</span>{' '}
@@ -582,7 +627,7 @@ export const BookingForm: React.FC<BookingFormProps> = ({
           {onTrackBooking && (
             <button
               type="button"
-              onClick={() => onTrackBooking(submittedBooking.bookingReference, submittedBooking.email)}
+              onClick={() => onTrackBooking(submittedBooking.bookingReference, submittedBooking.trackingToken)}
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-[#0D1B2A] hover:bg-[#1B263B] text-[#D4AF37] border border-[#D4AF37] font-bold text-sm shadow-md transition cursor-pointer"
             >
               <Search className="w-4 h-4 text-[#D4AF37]" />

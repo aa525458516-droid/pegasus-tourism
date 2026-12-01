@@ -6,6 +6,7 @@ import {
   getDocs,
   updateDoc,
   deleteDoc,
+  writeBatch,
   query,
   orderBy,
   onSnapshot
@@ -13,10 +14,15 @@ import {
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import { Booking, BookingPublicStatus, BookingStatus } from '../types';
 import { sendServerWhatsAppBookingNotification } from './notificationService';
-import { computeVerifyEmailHash, computeVerifyPhoneHash } from '../utils/trackingVerification';
+import {
+  generateTrackingToken,
+  isValidTrackingToken,
+  normalizeTrackingToken,
+} from '../utils/trackingVerification';
 
 const COLLECTION_NAME = 'bookings';
 const STATUS_COLLECTION = 'bookingStatus';
+const PUBLIC_TRACKING_COLLECTION = 'publicTracking';
 
 /**
  * Generates an unguessable, cryptographically secure booking reference.
@@ -46,11 +52,68 @@ export function maskName(name: string): string {
     .join(' ');
 }
 
+function buildPublicTrackingBookingDoc(source: {
+  bookingReference: string;
+  bookingDocId: string;
+  status: BookingStatus;
+  pickupDate: string;
+  pickupTime: string;
+  origin: string;
+  destination: string;
+  vehicleType: string;
+  serviceType: string;
+  passengerCount: number;
+  customerMessage: string;
+  updatedAt: string;
+  createdAt: string;
+  vehicleName?: string;
+  quotedPrice?: number | null;
+  priceCurrency?: string;
+  priceStatus?: string;
+  tripType?: string;
+  pickupLocation?: Booking['pickupLocation'];
+  destinationLocation?: Booking['destinationLocation'];
+  tourTitle?: string;
+}): Record<string, unknown> {
+  // Strictly non-PII tracking card: NO names, NO emails, NO phones, NO hashes, NO trackingToken field, NO adminNotes
+  const docData: Record<string, unknown> = {
+    kind: 'booking',
+    reference: source.bookingReference,
+    bookingReference: source.bookingReference,
+    bookingDocId: source.bookingDocId,
+    status: source.status,
+    pickupDate: source.pickupDate,
+    pickupTime: source.pickupTime || '12:00',
+    origin: source.origin,
+    destination: source.destination,
+    vehicleType: source.vehicleType || 'toyota_corolla',
+    serviceType: source.serviceType || 'airport_pickup',
+    passengerCount: source.passengerCount,
+    customerMessage: source.customerMessage || '',
+    updatedAt: source.updatedAt,
+    createdAt: source.createdAt,
+  };
+
+  if (source.vehicleName) docData.vehicleName = source.vehicleName;
+  if (typeof source.quotedPrice === 'number' && Number.isFinite(source.quotedPrice) && source.quotedPrice > 0) {
+    docData.quotedPrice = source.quotedPrice;
+  }
+  if (source.priceCurrency) docData.priceCurrency = source.priceCurrency;
+  if (source.priceStatus) docData.priceStatus = source.priceStatus;
+  if (source.tripType) docData.tripType = source.tripType;
+  if (source.pickupLocation) docData.pickupLocation = source.pickupLocation;
+  if (source.destinationLocation) docData.destinationLocation = source.destinationLocation;
+  if (source.tourTitle) docData.tourTitle = source.tourTitle;
+
+  return docData;
+}
+
 export async function createBooking(
-  bookingData: Omit<Booking, 'id' | 'status' | 'bookingReference' | 'createdAt' | 'updatedAt'>
+  bookingData: Omit<Booking, 'id' | 'status' | 'bookingReference' | 'createdAt' | 'updatedAt' | 'trackingToken'>
 ): Promise<Booking> {
   const bookingReference = generateBookingReference();
   const docRef = doc(collection(db, COLLECTION_NAME));
+  const trackingToken = generateTrackingToken();
   const now = new Date().toISOString();
 
   // Enforce passenger limit: up to 8 for Toyota Hiace only, 4 max for all other vehicles
@@ -62,6 +125,7 @@ export async function createBooking(
   const cleanBooking: Record<string, any> = {
     id: docRef.id,
     bookingReference,
+    trackingToken,
     customerName: bookingData.customerName.trim(),
     phone: bookingData.phone.trim(),
     email: bookingData.email.trim(),
@@ -134,14 +198,11 @@ export async function createBooking(
     cleanBooking.tourTitle = bookingData.tourTitle.trim();
   }
 
-  const [verifyEmailHash, verifyPhoneHash] = await Promise.all([
-    computeVerifyEmailHash(bookingReference, bookingData.email),
-    computeVerifyPhoneHash(bookingReference, bookingData.phone),
-  ]);
-
-  // Sanitized public status record (Zero PII, verified with salted hashes, NO admin notes)
-  const publicStatusDoc: BookingPublicStatus = {
+  // Admin-only status summary card (no public reads allowed)
+  const adminStatusDoc: BookingPublicStatus = {
+    bookingId: docRef.id,
     bookingReference,
+    trackingToken,
     status: 'Pending',
     maskedCustomerName: maskName(bookingData.customerName),
     pickupDate: bookingData.pickupDate,
@@ -152,46 +213,52 @@ export async function createBooking(
     serviceType: bookingData.serviceType || 'airport_pickup',
     passengerCount: passengerCountInt,
     customerMessage: '',
-    verifyEmailHash,
-    verifyPhoneHash,
     updatedAt: now,
     createdAt: now,
   };
 
-  if (cleanBooking.vehicleName) {
-    publicStatusDoc.vehicleName = cleanBooking.vehicleName;
-  }
-  if (cleanBooking.quotedPrice !== undefined) {
-    publicStatusDoc.quotedPrice = cleanBooking.quotedPrice;
-  }
-  if (cleanBooking.priceCurrency) {
-    publicStatusDoc.priceCurrency = cleanBooking.priceCurrency;
-  }
-  if (cleanBooking.priceStatus) {
-    publicStatusDoc.priceStatus = cleanBooking.priceStatus;
-  }
-  if (cleanBooking.tripType) {
-    publicStatusDoc.tripType = cleanBooking.tripType;
-  }
-  if (cleanBooking.pickupLocation) {
-    publicStatusDoc.pickupLocation = cleanBooking.pickupLocation;
-  }
-  if (cleanBooking.destinationLocation) {
-    publicStatusDoc.destinationLocation = cleanBooking.destinationLocation;
-  }
-  if (cleanBooking.tourTitle) {
-    publicStatusDoc.tourTitle = cleanBooking.tourTitle;
-  }
+  if (cleanBooking.vehicleName) adminStatusDoc.vehicleName = cleanBooking.vehicleName;
+  if (cleanBooking.quotedPrice !== undefined) adminStatusDoc.quotedPrice = cleanBooking.quotedPrice;
+  if (cleanBooking.priceCurrency) adminStatusDoc.priceCurrency = cleanBooking.priceCurrency;
+  if (cleanBooking.priceStatus) adminStatusDoc.priceStatus = cleanBooking.priceStatus;
+  if (cleanBooking.tripType) adminStatusDoc.tripType = cleanBooking.tripType;
+  if (cleanBooking.pickupLocation) adminStatusDoc.pickupLocation = cleanBooking.pickupLocation;
+  if (cleanBooking.destinationLocation) adminStatusDoc.destinationLocation = cleanBooking.destinationLocation;
+  if (cleanBooking.tourTitle) adminStatusDoc.tourTitle = cleanBooking.tourTitle;
+
+  const publicTrackingDoc = buildPublicTrackingBookingDoc({
+    bookingReference,
+    bookingDocId: docRef.id,
+    status: 'Pending',
+    pickupDate: bookingData.pickupDate,
+    pickupTime: bookingData.pickupTime || '12:00',
+    origin: bookingData.origin.trim(),
+    destination: bookingData.destination.trim(),
+    vehicleType: bookingData.vehicleType || 'toyota_corolla',
+    serviceType: bookingData.serviceType || 'airport_pickup',
+    passengerCount: passengerCountInt,
+    customerMessage: '',
+    updatedAt: now,
+    createdAt: now,
+    vehicleName: cleanBooking.vehicleName,
+    quotedPrice: cleanBooking.quotedPrice,
+    priceCurrency: cleanBooking.priceCurrency,
+    priceStatus: cleanBooking.priceStatus,
+    tripType: cleanBooking.tripType,
+    pickupLocation: cleanBooking.pickupLocation,
+    destinationLocation: cleanBooking.destinationLocation,
+    tourTitle: cleanBooking.tourTitle,
+  });
 
   try {
-    // 1. Create confidential master record
-    await setDoc(docRef, cleanBooking);
+    // Atomic 3-document batch: master booking + admin status card + secret-keyed tracking card
+    const batch = writeBatch(db);
+    batch.set(docRef, cleanBooking);
+    batch.set(doc(db, STATUS_COLLECTION, bookingReference), adminStatusDoc);
+    batch.set(doc(db, PUBLIC_TRACKING_COLLECTION, trackingToken), publicTrackingDoc);
+    await batch.commit();
 
-    // 2. Create sanitized public tracking card (keyed by unguessable bookingReference)
-    const statusDocRef = doc(db, STATUS_COLLECTION, bookingReference);
-    await setDoc(statusDocRef, publicStatusDoc);
-
-    // 3. Fire-and-forget server-side WhatsApp notification (never blocks customer booking)
+    // Fire-and-forget server-side WhatsApp notification (never blocks customer booking)
     void sendServerWhatsAppBookingNotification(cleanBooking as Booking);
 
     return cleanBooking as Booking;
@@ -201,19 +268,26 @@ export async function createBooking(
   }
 }
 
-export async function getBookingStatusByReference(bookingReference: string): Promise<BookingPublicStatus | null> {
+export async function getBookingStatusByReference(
+  bookingReference: string,
+  trackingToken: string
+): Promise<BookingPublicStatus | null> {
   const cleanRef = bookingReference.trim().toUpperCase();
-  if (!cleanRef) return null;
+  const cleanToken = normalizeTrackingToken(trackingToken);
+  if (!cleanRef || !isValidTrackingToken(cleanToken)) return null;
 
   try {
-    const snap = await getDoc(doc(db, STATUS_COLLECTION, cleanRef));
+    const snap = await getDoc(doc(db, PUBLIC_TRACKING_COLLECTION, cleanToken));
     if (snap.exists()) {
-      return snap.data() as BookingPublicStatus;
+      const data = snap.data() as Record<string, unknown>;
+      if (data.kind === 'booking' && data.reference === cleanRef) {
+        return data as unknown as BookingPublicStatus;
+      }
     }
     return null;
   } catch (error) {
-    handleFirestoreError(error, OperationType.GET, `${STATUS_COLLECTION}/${cleanRef}`);
-    return null;
+    handleFirestoreError(error, OperationType.GET, PUBLIC_TRACKING_COLLECTION);
+    throw error;
   }
 }
 
@@ -252,11 +326,22 @@ export async function updateBookingStatus(
 ): Promise<void> {
   const now = new Date().toISOString();
   try {
+    const bookingRef = doc(db, COLLECTION_NAME, bookingId);
+    const masterSnap = await getDoc(bookingRef);
+    const master = masterSnap.exists() ? (masterSnap.data() as Booking) : null;
+
+    // Preserve immutable trackingToken if already present; initialize once only for legacy bookings
+    const existingToken = master?.trackingToken ? normalizeTrackingToken(master.trackingToken) : '';
+    const resolvedToken = isValidTrackingToken(existingToken) ? existingToken : generateTrackingToken();
+
     // Update private master booking
     const updateData: Record<string, any> = {
       status,
       updatedAt: now,
     };
+    if (!isValidTrackingToken(existingToken)) {
+      updateData.trackingToken = resolvedToken;
+    }
     if (adminNotes !== undefined) {
       updateData.adminNotes = adminNotes;
     }
@@ -264,18 +349,52 @@ export async function updateBookingStatus(
       updateData.customerMessage = customerMessage;
     }
 
-    await updateDoc(doc(db, COLLECTION_NAME, bookingId), updateData);
+    await updateDoc(bookingRef, updateData);
 
-    // Synchronize public status card with status and customerMessage ONLY (never internal adminNotes)
+    // Synchronize Admin status card with status and customerMessage ONLY (never internal adminNotes)
     const publicDocRef = doc(db, STATUS_COLLECTION, bookingReference);
     const publicUpdate: Record<string, any> = {
+      bookingId,
+      bookingReference,
       status,
       updatedAt: now,
     };
+    if (!isValidTrackingToken(existingToken)) {
+      publicUpdate.trackingToken = resolvedToken;
+    }
     if (customerMessage !== undefined) {
       publicUpdate.customerMessage = customerMessage;
     }
     await setDoc(publicDocRef, publicUpdate, { merge: true });
+
+    // Synchronize capability-addressed publicTracking card using master record's trackingToken
+    if (master) {
+      const syncedTracking = buildPublicTrackingBookingDoc({
+        bookingReference,
+        bookingDocId: bookingId,
+        status,
+        pickupDate: master.pickupDate,
+        pickupTime: master.pickupTime || '12:00',
+        origin: master.origin,
+        destination: master.destination,
+        vehicleType: master.vehicleType || 'toyota_corolla',
+        serviceType: master.serviceType || 'airport_pickup',
+        passengerCount: master.passengerCount || 1,
+        customerMessage: customerMessage !== undefined ? customerMessage : (master.customerMessage || ''),
+        updatedAt: now,
+        createdAt: master.createdAt || now,
+        vehicleName: master.vehicleName,
+        quotedPrice: master.quotedPrice,
+        priceCurrency: master.priceCurrency,
+        priceStatus: master.priceStatus,
+        tripType: master.tripType,
+        pickupLocation: master.pickupLocation,
+        destinationLocation: master.destinationLocation,
+        tourTitle: master.tourTitle,
+      });
+
+      await setDoc(doc(db, PUBLIC_TRACKING_COLLECTION, resolvedToken), syncedTracking);
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `${COLLECTION_NAME}/${bookingId}`);
     throw error;
@@ -284,9 +403,18 @@ export async function updateBookingStatus(
 
 export async function deleteBooking(bookingId: string, bookingReference?: string): Promise<void> {
   try {
-    await deleteDoc(doc(db, COLLECTION_NAME, bookingId));
-    if (bookingReference) {
-      await deleteDoc(doc(db, STATUS_COLLECTION, bookingReference));
+    const bookingRef = doc(db, COLLECTION_NAME, bookingId);
+    const masterSnap = await getDoc(bookingRef);
+    const master = masterSnap.exists() ? (masterSnap.data() as Booking) : null;
+    const resolvedRef = bookingReference || master?.bookingReference;
+
+    await deleteDoc(bookingRef);
+    if (resolvedRef) {
+      await deleteDoc(doc(db, STATUS_COLLECTION, resolvedRef));
+    }
+    const existingToken = master?.trackingToken ? normalizeTrackingToken(master.trackingToken) : '';
+    if (isValidTrackingToken(existingToken)) {
+      await deleteDoc(doc(db, PUBLIC_TRACKING_COLLECTION, existingToken));
     }
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `${COLLECTION_NAME}/${bookingId}`);

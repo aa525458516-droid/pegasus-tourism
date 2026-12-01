@@ -26,6 +26,7 @@ export interface LocationDetails {
 export interface Booking {
   id?: string;
   bookingReference: string;
+  trackingToken?: string;
   customerName: string;
   phone: string;
   email: string;
@@ -60,9 +61,11 @@ export interface Booking {
 }
 
 export interface BookingPublicStatus {
+  bookingId?: string;
   bookingReference: string;
+  trackingToken?: string;
   status: BookingStatus;
-  maskedCustomerName: string;
+  maskedCustomerName?: string;
   pickupDate: string;
   pickupTime: string;
   origin: string;
@@ -80,8 +83,6 @@ export interface BookingPublicStatus {
   tourTitle?: string;
   customerMessage?: string;
   tripSummary?: string;
-  verifyEmailHash?: string;
-  verifyPhoneHash?: string;
   updatedAt: string;
   createdAt?: string;
 }
@@ -275,6 +276,7 @@ export interface SelectedExperience {
 export interface CustomTripRequest {
   id?: string;
   referenceNumber: string;
+  trackingToken?: string;
   customerName: string;
   email: string;
   phone: string;
@@ -299,11 +301,12 @@ export interface CustomTripRequest {
   updatedAt: string;
 }
 
-// Sanitized public custom trip tracking card (Zero PII, verified by salted email/phone hashes)
+// Sanitized public custom trip tracking card (Zero PII, secret capability-keyed lookup)
 export interface CustomTripPublicStatus {
   id?: string;
   referenceNumber: string;
-  maskedCustomerName: string;
+  trackingToken?: string;
+  maskedCustomerName?: string;
   startDate: string;
   endDate?: string;
   passengerCount: number;
@@ -317,10 +320,16 @@ export interface CustomTripPublicStatus {
   };
   customerMessage?: string;
   status: CustomTripStatus;
-  verifyEmailHash?: string;
-  verifyPhoneHash?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface CustomTripApprovalSubmission {
+  id?: string;
+  referenceNumber: string;
+  approvedPrice?: number;
+  currency?: string;
+  createdAt: string;
 }
 
 // Admin-only pricing doc (stored in separate admin collection /customTripAdminPricing)
